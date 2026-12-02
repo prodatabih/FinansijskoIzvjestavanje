@@ -25,6 +25,7 @@ public static class DbSeeder
         await db.Database.EnsureCreatedAsync(ct);
 
         await EnsurePostgresRlsPoliciesAsync(db, ct);
+        await AopSchemaSeeder.SeedAsync(db, ct);
 
         await EnsureRoleAsync(db, roleManager, AdminRoleName,
             "Puni pristup svim klijentima, ulogama, šemama i revizijskom logu.",
@@ -184,8 +185,16 @@ public static class DbSeeder
 
         const string sql = """
             ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE fiscal_periods ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE trial_balance_imports ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE trial_balance_lines ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE report_snapshots ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE import_templates ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE account_mappings ENABLE ROW LEVEL SECURITY;
 
             DO $$
+            DECLARE
+                tbl text;
             BEGIN
                 IF NOT EXISTS (
                     SELECT 1 FROM pg_policies
@@ -197,6 +206,32 @@ public static class DbSeeder
                             OR "Id"::text = ANY (string_to_array(coalesce(current_setting('app.allowed_tenants', true), ''), ','))
                         );
                 END IF;
+
+                FOREACH tbl IN ARRAY ARRAY['fiscal_periods', 'trial_balance_imports', 'trial_balance_lines', 'report_snapshots']
+                LOOP
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_policies
+                        WHERE schemaname = 'public' AND tablename = tbl AND policyname = tbl || '_rls_isolation'
+                    ) THEN
+                        EXECUTE format(
+                            'CREATE POLICY %I ON %I USING (current_setting(''app.all_tenants'', true) = ''true'' OR "TenantId"::text = ANY (string_to_array(coalesce(current_setting(''app.allowed_tenants'', true), ''''), '','')))',
+                            tbl || '_rls_isolation', tbl
+                        );
+                    END IF;
+                END LOOP;
+
+                FOREACH tbl IN ARRAY ARRAY['import_templates', 'account_mappings']
+                LOOP
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_policies
+                        WHERE schemaname = 'public' AND tablename = tbl AND policyname = tbl || '_rls_isolation'
+                    ) THEN
+                        EXECUTE format(
+                            'CREATE POLICY %I ON %I USING ("TenantId" IS NULL OR current_setting(''app.all_tenants'', true) = ''true'' OR "TenantId"::text = ANY (string_to_array(coalesce(current_setting(''app.allowed_tenants'', true), ''''), '','')))',
+                            tbl || '_rls_isolation', tbl
+                        );
+                    END IF;
+                END LOOP;
             END
             $$;
             """;

@@ -7,6 +7,8 @@ using FinIzv.Application.Abstractions;
 using FinIzv.Application.Services;
 using FinIzv.Domain.Entities;
 using FinIzv.Infrastructure.Ai;
+using FinIzv.Infrastructure.Exports;
+using FinIzv.Infrastructure.Ingestion;
 using FinIzv.Infrastructure.Persistence;
 using FinIzv.Infrastructure.Security;
 using FinIzv.Infrastructure.Services;
@@ -86,6 +88,13 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddScoped<TenantService>();
 builder.Services.AddScoped<McpTokenService>();
 builder.Services.AddScoped<AuditQueryService>();
+builder.Services.AddScoped<FiscalPeriodService>();
+builder.Services.AddScoped<ImportTemplateService>();
+builder.Services.AddScoped<TrialBalanceService>();
+builder.Services.AddScoped<SchemaAndMappingService>();
+builder.Services.AddScoped<AccountingEngineService>();
+builder.Services.AddSingleton<ITrialBalanceFileParser, TrialBalanceFileParser>();
+builder.Services.AddSingleton<IStatementExporter, StatementExporter>();
 
 // Konfigurabilan AI provajder
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));

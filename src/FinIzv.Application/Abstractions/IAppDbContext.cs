@@ -18,5 +18,15 @@ public interface IAppDbContext
     DbSet<McpCallLog> McpCallLogs { get; }
     DbSet<AuditLog> AuditLogs { get; }
 
+    // Faza 1: Računovodstveno jezgro
+    DbSet<FiscalPeriod> FiscalPeriods { get; }
+    DbSet<ImportTemplate> ImportTemplates { get; }
+    DbSet<TrialBalanceImport> TrialBalanceImports { get; }
+    DbSet<TrialBalanceLine> TrialBalanceLines { get; }
+    DbSet<ReportSchema> ReportSchemas { get; }
+    DbSet<ReportSchemaLine> ReportSchemaLines { get; }
+    DbSet<AccountMapping> AccountMappings { get; }
+    DbSet<ReportSnapshot> ReportSnapshots { get; }
+
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

@@ -9,6 +9,10 @@ import { LoginPage } from './pages/LoginPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { NoAccessPage, NotFoundPage, UnlinkedAccountPage } from './pages/StatusPages';
 import { TenantsPage } from './pages/TenantsPage';
+import { PeriodsPage } from './pages/PeriodsPage';
+import { TrialBalancePage } from './pages/TrialBalancePage';
+import { MappingsPage } from './pages/MappingsPage';
+import { StatementsPage } from './pages/StatementsPage';
 import { McpAccessPage } from './pages/McpAccessPage';
 import { McpCallsPage } from './pages/McpCallsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
@@ -110,10 +114,54 @@ export function App() {
         <Route path="/prijava" element={<Navigate to={firstPath} replace />} />
 
         <Route
+          path="/izvjestaji"
+          element={
+            hasPermission(user.permissions, P.ReportsAssignedRead) ? (
+              <StatementsPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/bruto-bilans"
+          element={
+            hasAnyPermission(user.permissions, [P.ImportsAssignedRead, P.ImportsAllRead]) ? (
+              <TrialBalancePage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/mapiranje"
+          element={
+            hasPermission(user.permissions, P.MappingsAssignedRead) ? (
+              <MappingsPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
           path="/firme"
           element={
             hasAnyPermission(user.permissions, [P.TenantsAssignedRead, P.TenantsAllRead]) ? (
               <TenantsPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/periodi"
+          element={
+            hasPermission(user.permissions, P.PeriodsAssignedRead) ? (
+              <PeriodsPage user={user} />
             ) : (
               <NoAccessPage fallbackPath={firstPath} />
             )

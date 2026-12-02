@@ -24,6 +24,14 @@ const MESSAGES_BY_CODE: Record<string, string> = {
   TENANT_NOT_FOUND: 'Firma nije pronađena.',
   TOKEN_LIMIT_REACHED: 'Dosegnut je limit od 10 aktivnih tokena. Opozovite neki stari token.',
   PASSWORD_CHANGE_REQUIRED: 'Prije nastavka rada morate promijeniti lozinku.',
+  PERIOD_EXISTS: 'Odabrani fiskalni period već postoji za ovu firmu.',
+  PERIOD_LOCKED: 'Fiskalni period je zaključan. Otključajte period prije izmjena.',
+  NO_TRIAL_BALANCE: 'Za odabrani period još nije uvezen bruto bilans.',
+  UNMAPPED_ACCOUNTS_EXIST: 'Finalizacija je blokirana jer postoje nemapirana konta sa saldom različitim od nule.',
+  BALANCE_SHEET_UNBALANCED: 'Finalizacija je blokirana jer Aktiva i Pasiva nisu u ravnoteži.',
+  TRIAL_BALANCE_UNBALANCED: 'Finalizacija nije dozvoljena jer bruto bilans nije u ravnoteži.',
+  MISSING_ACCOUNT_COLUMN: 'U fajlu nije pronađena kolona za šifru konta. Provjerite zaglavlje ili ERP šablon.',
+  UNSUPPORTED_FILE_FORMAT: 'Podržani formati su XLSX, CSV i XML.',
   INTERNAL_SERVER_ERROR: 'Došlo je do neočekivane greške na serveru. Pokušajte ponovo.',
 };
 
@@ -171,4 +179,192 @@ export interface AuditLogItem {
   reason?: string | null;
   changesJson?: string | null;
   correlationId?: string | null;
+}
+
+// ─── Faza 1 tipovi ────────────────────────────────────────────────────────────────────────
+
+export type FiscalPeriodStatus = 'Open' | 'Locked';
+export type StatementType = 'BalanceSheet' | 'IncomeStatement';
+export type ValidationStatus = 'Valid' | 'Warnings' | 'Invalid';
+
+export interface FiscalPeriodItem {
+  id: string;
+  tenantId: string;
+  year: number;
+  month: number;
+  label: string;
+  status: FiscalPeriodStatus;
+  lockedAt?: string | null;
+  createdAt: string;
+}
+
+export interface ImportTemplateItem {
+  id: string;
+  tenantId?: string | null;
+  name: string;
+  erpName: string;
+  sourceType: 'TrialBalance' | 'Ledger';
+  delimiter: string;
+  hasHeaderRow: boolean;
+  decimalSeparator: string;
+  createdAt: string;
+}
+
+export interface TrialBalanceValidationIssue {
+  severity: 'error' | 'warning';
+  code: string;
+  accountCode?: string | null;
+  message: string;
+}
+
+export interface TrialBalanceImportSummary {
+  id: string;
+  tenantId: string;
+  fiscalPeriodId: string;
+  periodLabel: string;
+  importMode: 'Cumulative' | 'Periodic';
+  fileName: string;
+  importedAt: string;
+  isBalanced: boolean;
+  validationStatus: ValidationStatus;
+  totalOpenDebit: number;
+  totalOpenCredit: number;
+  totalPeriodDebit: number;
+  totalPeriodCredit: number;
+  totalCloseDebit: number;
+  totalCloseCredit: number;
+  isActiveVersion: boolean;
+  lineCount: number;
+  issues: TrialBalanceValidationIssue[];
+}
+
+export interface TrialBalanceLineItem {
+  id: string;
+  accountCode: string;
+  accountName: string;
+  openDebit: number;
+  openCredit: number;
+  periodDebit: number;
+  periodCredit: number;
+  closeDebit: number;
+  closeCredit: number;
+}
+
+export interface ActiveTrialBalance {
+  import: TrialBalanceImportSummary | null;
+  lines: TrialBalanceLineItem[];
+}
+
+export interface ReportSchemaSummary {
+  id: string;
+  code: string;
+  name: string;
+  jurisdiction: Jurisdiction;
+  statementType: StatementType;
+  validFromYear: number;
+  validToYear?: number | null;
+  version: number;
+  isActive: boolean;
+}
+
+export interface ReportSchemaLineItem {
+  id: string;
+  aopCode: string;
+  label: string;
+  section: string;
+  indentLevel: number;
+  sortOrder: number;
+  lineType: 'Header' | 'Detail' | 'Subtotal' | 'Total';
+  formulaExpression?: string | null;
+}
+
+export interface ReportSchemaDetail {
+  schema: ReportSchemaSummary;
+  lines: ReportSchemaLineItem[];
+}
+
+export interface AccountMappingItem {
+  id: string;
+  tenantId?: string | null;
+  isClientOverride: boolean;
+  schemaId: string;
+  schemaLineId: string;
+  aopCode: string;
+  aopLabel: string;
+  accountPattern: string;
+  status: 'Suggested' | 'Approved';
+  aiConfidence?: number | null;
+  aiRationale?: string | null;
+  approvedAt?: string | null;
+}
+
+export interface UnmappedAccountItem {
+  accountCode: string;
+  accountName: string;
+  closeDebit: number;
+  closeCredit: number;
+  netBalance: number;
+}
+
+export interface AccountContributionItem {
+  accountCode: string;
+  accountName: string;
+  currentAmount: number;
+  compareAmount: number;
+}
+
+export interface ComputedStatementLine {
+  aopCode: string;
+  label: string;
+  section: string;
+  indentLevel: number;
+  lineType: 'Header' | 'Detail' | 'Subtotal' | 'Total';
+  formulaExpression?: string | null;
+  currentAmount: number;
+  compareAmount?: number | null;
+  changeAmount?: number | null;
+  changePercent?: number | null;
+  accounts: AccountContributionItem[];
+}
+
+export interface FinancialStatementResult {
+  tenantId: string;
+  tenantName: string;
+  tenantJib: string;
+  jurisdiction: Jurisdiction;
+  currency: string;
+  fiscalPeriodId: string;
+  periodLabel: string;
+  compareFiscalPeriodId?: string | null;
+  comparePeriodLabel?: string | null;
+  schemaId: string;
+  schemaCode: string;
+  schemaName: string;
+  statementType: StatementType;
+  isTrialBalanceBalanced: boolean;
+  isStatementBalanced: boolean;
+  totalAssets?: number | null;
+  totalLiabilitiesAndEquity?: number | null;
+  balanceDifference?: number | null;
+  computedNetProfitCarryOver?: number | null;
+  unmappedAccountsCount: number;
+  unmappedAccounts: UnmappedAccountItem[];
+  lines: ComputedStatementLine[];
+  computedAt: string;
+}
+
+export interface ReportSnapshotItem {
+  id: string;
+  tenantId: string;
+  fiscalPeriodId: string;
+  periodLabel: string;
+  compareFiscalPeriodId?: string | null;
+  schemaId: string;
+  statementType: StatementType;
+  version: number;
+  status: 'Draft' | 'Finalized';
+  isBalanced: boolean;
+  unmappedAccountsCount: number;
+  createdAt: string;
+  finalizedAt?: string | null;
 }
