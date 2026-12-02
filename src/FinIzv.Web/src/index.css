@@ -1,0 +1,113 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ground: #f4f7f7;
+  --color-surface: #ffffff;
+  --color-surface-2: #edf2f2;
+  --color-ink: #131d1f;
+  --color-ink-soft: #4c5f62;
+  --color-ink-faint: #7c8c8e;
+  --color-rule: #d8e1e2;
+  --color-rule-strong: #b9c7c9;
+  --color-accent: #0d5a66;
+  --color-accent-ink: #0a464f;
+  --color-accent-wash: #e2edef;
+  --color-on-accent: #ffffff;
+  --color-good: #256b4b;
+  --color-good-wash: #e6f2ec;
+  --color-warn: #8f6210;
+  --color-warn-wash: #f7f0de;
+  --color-bad: #9e3227;
+  --color-bad-wash: #f8eae7;
+  --color-on-bad: #ffffff;
+  --color-scrim: rgb(19 29 31 / 0.4);
+  --color-chart-1: #00879e;
+  --color-chart-2: #7239c9;
+  --color-chart-3: #c05a3a;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+}
+
+@layer base {
+  :root[data-theme='dark'] {
+    --color-ground: #0e1517;
+    --color-surface: #151f22;
+    --color-surface-2: #1c292c;
+    --color-ink: #e3ebec;
+    --color-ink-soft: #a6b6b8;
+    --color-ink-faint: #7f9295;
+    --color-rule: #26363a;
+    --color-rule-strong: #3a4f53;
+    --color-accent: #4cb2c1;
+    --color-accent-ink: #8fd5df;
+    --color-accent-wash: #123238;
+    --color-on-accent: #062328;
+    --color-good: #5fc393;
+    --color-good-wash: #132c20;
+    --color-warn: #e2b558;
+    --color-warn-wash: #33280f;
+    --color-bad: #f08d7f;
+    --color-bad-wash: #3a1a16;
+    --color-on-bad: #2a0a06;
+    --color-scrim: rgb(0 0 0 / 0.6);
+    --color-chart-1: #3cc4da;
+    --color-chart-2: #a98bf0;
+    --color-chart-3: #ec8a68;
+    color-scheme: dark;
+  }
+
+  /* Štampa je uvijek svijetla jer je papir bijel (SKILL.md 2.3) */
+  @media print {
+    :root,
+    :root[data-theme='dark'] {
+      --color-ground: #ffffff;
+      --color-surface: #ffffff;
+      --color-surface-2: #edf2f2;
+      --color-ink: #131d1f;
+      --color-ink-soft: #4c5f62;
+      --color-ink-faint: #7c8c8e;
+      --color-rule: #d8e1e2;
+      --color-rule-strong: #b9c7c9;
+      --color-accent: #0d5a66;
+      --color-accent-ink: #0a464f;
+      --color-accent-wash: #e2edef;
+      --color-on-accent: #ffffff;
+      --color-good: #256b4b;
+      --color-good-wash: #e6f2ec;
+      --color-warn: #8f6210;
+      --color-warn-wash: #f7f0de;
+      --color-bad: #9e3227;
+      --color-bad-wash: #f8eae7;
+      --color-on-bad: #ffffff;
+      color-scheme: light;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

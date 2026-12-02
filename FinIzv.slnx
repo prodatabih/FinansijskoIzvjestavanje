@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FinIzv.Api/FinIzv.Api.csproj" />
+    <Project Path="src/FinIzv.Application/FinIzv.Application.csproj" />
+    <Project Path="src/FinIzv.Domain/FinIzv.Domain.csproj" />
+    <Project Path="src/FinIzv.Infrastructure/FinIzv.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FinIzv.IntegrationTests/FinIzv.IntegrationTests.csproj" />
+    <Project Path="tests/FinIzv.UnitTests/FinIzv.UnitTests.csproj" />
+  </Folder>
+</Solution>

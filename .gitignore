@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+*.local
+
+# Built SPA served from API wwwroot
+src/FinIzv.Api/wwwroot/
+
+# Environment & Secrets
+.env
+.env.*
+appsettings.*.local.json
+*.pfx
+*.key
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
