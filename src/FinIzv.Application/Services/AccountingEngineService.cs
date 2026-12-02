@@ -82,6 +82,7 @@ public sealed class AccountingEngineService(
     ITenantScopeService tenantScope,
     SchemaAndMappingService schemaService,
     IStatementExporter exporter,
+    IPhase2Exporter phase2Exporter,
     IAuditService audit)
 {
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
@@ -370,7 +371,19 @@ public sealed class AccountingEngineService(
             return (bytes, $"{safeCode}_{safePeriod}_v{snapshot.Version}.pdf", "application/pdf");
         }
 
-        throw DomainException.Validation("EXPORT_FORMAT_INVALID", "Podržani formati izvoza su 'xlsx' i 'pdf'.");
+        if (string.Equals(format, "xml", StringComparison.OrdinalIgnoreCase))
+        {
+            var bytes = phase2Exporter.ExportAgencyXml(statement, statusLabel);
+            return (bytes, $"{safeCode}_{safePeriod}_v{snapshot.Version}.xml", "application/xml; charset=utf-8");
+        }
+
+        if (string.Equals(format, "json", StringComparison.OrdinalIgnoreCase))
+        {
+            var bytes = phase2Exporter.ExportAgencyJson(statement, statusLabel);
+            return (bytes, $"{safeCode}_{safePeriod}_v{snapshot.Version}.json", "application/json; charset=utf-8");
+        }
+
+        throw DomainException.Validation("EXPORT_FORMAT_INVALID", "Podržani formati izvoza su 'xlsx', 'pdf', 'xml' i 'json'.");
     }
 
     private async Task<decimal> ComputeIncomeStatementNetProfitAsync(

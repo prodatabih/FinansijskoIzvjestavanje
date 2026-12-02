@@ -84,4 +84,15 @@ public sealed class McpMappingTools(McpToolRunner runner, SchemaAndMappingServic
         [Description("Id mapiranja (GUID).")] Guid mapiranjeId,
         CancellationToken ct = default) =>
         runner.RunAsync("obrisi_mapiranje", new { mapiranjeId }, () => service.DeleteMappingAsync(mapiranjeId, ct), ct);
+
+    [McpMirrors(typeof(SchemasAndMappingsController), nameof(SchemasAndMappingsController.SuggestMappings))]
+    [HasPermission(Permissions.MappingsAssignedWrite)]
+    [McpServerTool(Name = "predlozi_mapiranja", ReadOnly = false, Title = "Predloži AOP mapiranja (AI)")]
+    [Description("Generiše Human-in-the-Loop prijedloge AOP mapiranja za sva nemapirana konta sa saldom ≠ 0 (status Suggested čeka potvrdu računovođe). Prije poziva pokaži korisniku firmu i period i traži izričitu potvrdu.")]
+    public Task<string> PredloziMapiranja(
+        [Description("Id firme (GUID).")] Guid firmaId,
+        [Description("Id fiskalnog perioda (GUID).")] Guid periodId,
+        CancellationToken ct = default) =>
+        runner.RunAsync("predlozi_mapiranja", new { firmaId, periodId },
+            () => service.SuggestMappingsAsync(firmaId, periodId, ct), ct);
 }

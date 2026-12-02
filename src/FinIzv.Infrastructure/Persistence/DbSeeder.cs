@@ -76,7 +76,7 @@ public static class DbSeeder
 
         if (isDevelopment)
         {
-            await SeedDevelopmentDataAsync(db, userManager, ct);
+            await SeedDevelopmentDataAsync(userManager);
         }
     }
 
@@ -119,9 +119,7 @@ public static class DbSeeder
     }
 
     private static async Task SeedDevelopmentDataAsync(
-        AppDbContext db,
-        UserManager<AppUser> userManager,
-        CancellationToken ct)
+        UserManager<AppUser> userManager)
     {
         const string adminEmail = "admin@servis.local";
         if (await userManager.FindByEmailAsync(adminEmail) is null)
@@ -139,38 +137,6 @@ public static class DbSeeder
             var created = await userManager.CreateAsync(admin, "Admin123!");
             if (created.Succeeded)
                 await userManager.AddToRoleAsync(admin, AdminRoleName);
-        }
-
-        if (!await db.Tenants.AnyAsync(ct))
-        {
-            db.Tenants.AddRange(
-                new Tenant
-                {
-                    Code = "DEMO-FBH",
-                    Name = "Demo Trgovina d.o.o. Sarajevo",
-                    TaxIdJib = "4200000000001",
-                    Jurisdiction = Jurisdiction.FBiH,
-                    SizeCategory = EntitySizeCategory.Medium,
-                    IsVatPayer = true,
-                    Currency = "BAM",
-                    IsVip = true,
-                    IsActive = true,
-                    InternalNotes = "Interna napomena servisa (ne ide u MCP chat)."
-                },
-                new Tenant
-                {
-                    Code = "DEMO-RS",
-                    Name = "Demo Proizvodnja d.o.o. Banja Luka",
-                    TaxIdJib = "4400000000002",
-                    Jurisdiction = Jurisdiction.RS,
-                    SizeCategory = EntitySizeCategory.Small,
-                    IsVatPayer = true,
-                    Currency = "BAM",
-                    IsVip = false,
-                    IsActive = true,
-                    InternalNotes = "Interna napomena za RS entitet."
-                });
-            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -191,6 +157,9 @@ public static class DbSeeder
             ALTER TABLE report_snapshots ENABLE ROW LEVEL SECURITY;
             ALTER TABLE import_templates ENABLE ROW LEVEL SECURITY;
             ALTER TABLE account_mappings ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE accounting_policies ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE ledger_entries ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE financial_notes ENABLE ROW LEVEL SECURITY;
 
             DO $$
             DECLARE
@@ -207,7 +176,7 @@ public static class DbSeeder
                         );
                 END IF;
 
-                FOREACH tbl IN ARRAY ARRAY['fiscal_periods', 'trial_balance_imports', 'trial_balance_lines', 'report_snapshots']
+                FOREACH tbl IN ARRAY ARRAY['fiscal_periods', 'trial_balance_imports', 'trial_balance_lines', 'report_snapshots', 'accounting_policies', 'ledger_entries', 'financial_notes']
                 LOOP
                     IF NOT EXISTS (
                         SELECT 1 FROM pg_policies

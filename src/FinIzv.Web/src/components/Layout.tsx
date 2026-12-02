@@ -18,6 +18,12 @@ export interface NavItemDef {
 export const NAV_ITEMS: NavItemDef[] = [
   {
     group: 'Izvještaji',
+    label: 'Mjesečni pregled',
+    path: '/mjesecni-pregled',
+    anyOf: [P.ReportsAssignedRead],
+  },
+  {
+    group: 'Izvještaji',
     label: 'Godišnji izvještaji',
     path: '/izvjestaji',
     anyOf: [P.ReportsAssignedRead],
@@ -30,9 +36,21 @@ export const NAV_ITEMS: NavItemDef[] = [
   },
   {
     group: 'Podaci',
+    label: 'Kartice konta',
+    path: '/kartice',
+    anyOf: [P.ImportsAssignedRead, P.ImportsAllRead],
+  },
+  {
+    group: 'Podaci',
     label: 'Mapiranje konta',
     path: '/mapiranje',
     anyOf: [P.MappingsAssignedRead],
+  },
+  {
+    group: 'Podaci',
+    label: 'Poslovna politika',
+    path: '/politika',
+    anyOf: [P.PoliciesAssignedRead],
   },
   {
     group: 'Upravljanje',

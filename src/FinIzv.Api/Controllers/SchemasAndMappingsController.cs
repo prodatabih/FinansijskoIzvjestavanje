@@ -70,4 +70,14 @@ public sealed class SchemasAndMappingsController(SchemaAndMappingService service
         await service.DeleteMappingAsync(mappingId, ct);
         return NoContent();
     }
+
+    [HttpPost("suggest")]
+    [HasPermission(Permissions.MappingsAssignedWrite)]
+    public async Task<ActionResult<IReadOnlyList<AccountMappingDto>>> SuggestMappings(
+        [FromQuery] Guid tenantId,
+        [FromQuery] Guid fiscalPeriodId,
+        CancellationToken ct = default)
+    {
+        return Ok(await service.SuggestMappingsAsync(tenantId, fiscalPeriodId, ct));
+    }
 }

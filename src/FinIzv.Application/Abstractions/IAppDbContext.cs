@@ -28,5 +28,10 @@ public interface IAppDbContext
     DbSet<AccountMapping> AccountMappings { get; }
     DbSet<ReportSnapshot> ReportSnapshots { get; }
 
+    // Faza 2: Politike, kartice konta i bilješke
+    DbSet<AccountingPolicy> AccountingPolicies { get; }
+    DbSet<LedgerEntry> LedgerEntries { get; }
+    DbSet<FinancialNotesDraft> FinancialNotes { get; }
+
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

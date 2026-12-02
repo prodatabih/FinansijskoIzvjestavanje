@@ -153,6 +153,24 @@ export function MappingsPage({ user }: { user: CurrentUser }) {
     },
   });
 
+  const suggestMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<AccountMappingItem[]>(`/api/v1/mappings/suggest?tenantId=${tenantId}&fiscalPeriodId=${periodId}`, {
+        method: 'POST',
+      }),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ['mappings', tenantId, schemaId] });
+      setNotice({
+        tone: 'good',
+        text:
+          created.length > 0
+            ? `✓ Generisano ${created.length} AI prijedloga mapiranja — pregledajte ih u tabeli ispod i potvrdite jednim klikom.`
+            : 'Nema novih nemapiranih konta za prijedlog.',
+      });
+    },
+    onError: (err) => setNotice({ tone: 'bad', text: err instanceof ApiError ? err.message : 'AI prijedlog nije uspio.' }),
+  });
+
   const detailLines = schemaDetailQuery.data?.lines.filter((l) => l.lineType === 'Detail') ?? [];
 
   const openModal = (initialPattern = '') => {
@@ -185,6 +203,13 @@ export function MappingsPage({ user }: { user: CurrentUser }) {
           <CardHeader
             title={`Nemapirana konta sa saldom ≠ 0 (${unmappedQuery.data.length})`}
             description="Finalizacija godišnjeg izvještaja je blokirana dok sva konta sa saldom ne dobiju odobrenu AOP poziciju."
+            actions={
+              canWrite ? (
+                <Button variant="secondary" disabled={suggestMutation.isPending} onClick={() => suggestMutation.mutate()}>
+                  {suggestMutation.isPending ? 'Analiziram…' : 'Predloži mapiranja (AI)'}
+                </Button>
+              ) : undefined
+            }
           />
           <Table>
             <thead>

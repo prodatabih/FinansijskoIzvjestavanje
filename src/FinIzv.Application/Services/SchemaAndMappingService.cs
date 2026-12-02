@@ -67,6 +67,7 @@ public sealed class SchemaAndMappingService(
     IAppDbContext db,
     ICurrentUser currentUser,
     ITenantScopeService tenantScope,
+    IAiClient aiClient,
     IAuditService audit)
 {
     public async Task<IReadOnlyList<ReportSchemaSummaryDto>> ListSchemasAsync(
@@ -287,6 +288,132 @@ public sealed class SchemaAndMappingService(
             changes: new { mapping.AccountPattern }, ct: ct);
 
         return true;
+    }
+
+    /// <summary>
+    /// Pametno mapiranje (Human-in-the-Loop): za sva nemapirana konta sa saldom ≠ 0 generiše prijedloge
+    /// sa procjenom pouzdanosti i obrazloženjem (Status = Suggested), dok računovođa jednim klikom potvrđuje.
+    /// </summary>
+    public async Task<IReadOnlyList<AccountMappingDto>> SuggestMappingsAsync(
+        Guid tenantId,
+        Guid fiscalPeriodId,
+        CancellationToken ct = default)
+    {
+        var unmapped = await GetUnmappedAccountsAsync(tenantId, fiscalPeriodId, ct);
+        if (unmapped.Count == 0)
+            return [];
+
+        var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
+        var jur = await ResolveEffectiveJurisdictionAsync(tenant.Jurisdiction, ct);
+
+        var schemas = await db.ReportSchemas.AsNoTracking()
+            .Include(s => s.Lines)
+            .Where(s => s.IsActive && s.Jurisdiction == jur &&
+                        (s.StatementType == StatementType.BalanceSheet || s.StatementType == StatementType.IncomeStatement))
+            .ToListAsync(ct);
+
+        var bsSchema = schemas.FirstOrDefault(s => s.StatementType == StatementType.BalanceSheet);
+        var buSchema = schemas.FirstOrDefault(s => s.StatementType == StatementType.IncomeStatement);
+        if (bsSchema is null || buSchema is null)
+            return [];
+
+        var created = new List<AccountMapping>();
+        foreach (var acc in unmapped)
+        {
+            var (targetSchema, targetLine, confidence, rationale) = await ProposeLineForAccountAsync(acc, bsSchema, buSchema, ct);
+            if (targetLine is null) continue;
+
+            var existing = await db.AccountMappings
+                .Include(m => m.SchemaLine)
+                .FirstOrDefaultAsync(m => m.TenantId == tenantId && m.SchemaId == targetSchema.Id && m.AccountPattern == acc.AccountCode, ct);
+
+            if (existing is not null)
+                continue;
+
+            var suggestion = new AccountMapping
+            {
+                TenantId = tenantId,
+                SchemaId = targetSchema.Id,
+                SchemaLineId = targetLine.Id,
+                SchemaLine = targetLine,
+                AccountPattern = acc.AccountCode,
+                Status = AccountMappingStatus.Suggested,
+                AiConfidence = confidence,
+                AiRationale = rationale
+            };
+
+            db.AccountMappings.Add(suggestion);
+            created.Add(suggestion);
+        }
+
+        if (created.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            await audit.LogAsync("AccountMapping", fiscalPeriodId.ToString(), "AiSuggestionsCreated", tenantId,
+                changes: new { count = created.Count }, ct: ct);
+        }
+
+        return created.Select(ToMappingDto).ToList();
+    }
+
+    private async Task<(ReportSchema Schema, ReportSchemaLine? Line, decimal Confidence, string Rationale)> ProposeLineForAccountAsync(
+        UnmappedAccountDto acc,
+        ReportSchema bsSchema,
+        ReportSchema buSchema,
+        CancellationToken ct)
+    {
+        var lowerName = (acc.AccountName ?? string.Empty).ToLowerInvariant();
+        var code = acc.AccountCode.Trim();
+
+        // Ako je konfigurisan stvarni LLM, konsultuj ga za prijedlog AOP koda (i dalje isključivo Human-in-the-Loop!)
+        if (!string.Equals(aiClient.ProviderName, "Mock", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var detailOptions = bsSchema.Lines.Concat(buSchema.Lines)
+                    .Where(l => l.LineType == SchemaLineType.Detail)
+                    .Select(l => $"{l.AopCode}: {l.Label} ({l.Section})")
+                    .ToList();
+                var sys = "Predloži najprikladniji AOP kod iz dostavljene liste za nemapirani konto. Vrati samo JSON: {\"aop\":\"014\",\"confidence\":0.85,\"rationale\":\"kratko obrazloženje na bosanskom\"}.";
+                var usr = $"Konto: {code} ({acc.AccountName}), Saldo D: {acc.CloseDebit}, Saldo P: {acc.CloseCredit}.\nOpcije:\n{string.Join('\n', detailOptions)}";
+                var resp = await aiClient.CompleteAsync(sys, usr, ct);
+                var cleaned = resp.Trim().Trim('`');
+                if (cleaned.StartsWith("json", StringComparison.OrdinalIgnoreCase)) cleaned = cleaned[4..].Trim();
+                using var doc = System.Text.Json.JsonDocument.Parse(cleaned);
+                var aop = doc.RootElement.GetProperty("aop").GetString();
+                var conf = doc.RootElement.TryGetProperty("confidence", out var cProp) ? cProp.GetDecimal() : 0.80m;
+                var rat = doc.RootElement.TryGetProperty("rationale", out var rProp) ? rProp.GetString() ?? "" : "AI prijedlog na osnovu naziva konta.";
+
+                var bsHit = bsSchema.Lines.FirstOrDefault(l => l.LineType == SchemaLineType.Detail && l.AopCode == aop);
+                if (bsHit is not null) return (bsSchema, bsHit, conf, rat);
+                var buHit = buSchema.Lines.FirstOrDefault(l => l.LineType == SchemaLineType.Detail && l.AopCode == aop);
+                if (buHit is not null) return (buSchema, buHit, conf, rat);
+            }
+            catch
+            {
+                // Fallback na determinističku klasifikaciju po klasi i nazivu
+            }
+        }
+
+        // Deterministički semantički prijedlog po klasi/nazivu/strani salda
+        if (lowerName.Contains("prihod") || code.StartsWith('6'))
+        {
+            var line = buSchema.Lines.FirstOrDefault(l => l.AopCode == "214") ?? buSchema.Lines.FirstOrDefault(l => l.LineType == SchemaLineType.Detail);
+            return (buSchema, line, 0.78m, "Konto po nazivu/klasi odgovara ostalim prihodima (Bilans uspjeha).");
+        }
+        if (lowerName.Contains("troš") || lowerName.Contains("tros") || lowerName.Contains("rashod") || code.StartsWith('5'))
+        {
+            var line = buSchema.Lines.FirstOrDefault(l => l.AopCode == "215") ?? buSchema.Lines.FirstOrDefault(l => l.LineType == SchemaLineType.Detail);
+            return (buSchema, line, 0.78m, "Konto po nazivu/klasi odgovara ostalim rashodima (Bilans uspjeha).");
+        }
+        if (lowerName.Contains("obavez") || lowerName.Contains("kredit") || acc.CloseCredit > acc.CloseDebit)
+        {
+            var line = bsSchema.Lines.FirstOrDefault(l => l.AopCode == "115") ?? bsSchema.Lines.FirstOrDefault(l => l.Section == "PASIVA" && l.LineType == SchemaLineType.Detail);
+            return (bsSchema, line, 0.72m, "Potražni saldo ukazuje na pasivnu poziciju / vremenska razgraničenja (Pasiva).");
+        }
+
+        var defaultAsset = bsSchema.Lines.LastOrDefault(l => l.Section == "AKTIVA" && l.LineType == SchemaLineType.Detail);
+        return (bsSchema, defaultAsset, 0.72m, "Dugovni saldo ukazuje na aktivnu poziciju / aktivna vremenska razgraničenja (Aktiva).");
     }
 
     internal async Task<Jurisdiction> ResolveEffectiveJurisdictionAsync(Jurisdiction jurisdiction, CancellationToken ct)

@@ -29,6 +29,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AccountMapping> AccountMappings => Set<AccountMapping>();
     public DbSet<ReportSnapshot> ReportSnapshots => Set<ReportSnapshot>();
 
+    // Faza 2: Politike, kartice konta i bilješke
+    public DbSet<AccountingPolicy> AccountingPolicies => Set<AccountingPolicy>();
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+    public DbSet<FinancialNotesDraft> FinancialNotes => Set<FinancialNotesDraft>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -209,6 +214,44 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(s => new { s.TenantId, s.FiscalPeriodId, s.StatementType, s.Version }).IsUnique();
             e.HasOne(s => s.Tenant).WithMany().HasForeignKey(s => s.TenantId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(s => s.FiscalPeriod).WithMany().HasForeignKey(s => s.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ─── Faza 2 entiteti ──────────────────────────────────────────────────────────
+
+        builder.Entity<AccountingPolicy>(e =>
+        {
+            e.ToTable("accounting_policies");
+            e.HasKey(p => p.Id);
+            e.Property(p => p.FileName).HasMaxLength(260);
+            e.HasIndex(p => new { p.TenantId, p.FiscalYear, p.Version }).IsUnique();
+            e.HasOne(p => p.Tenant).WithMany().HasForeignKey(p => p.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<LedgerEntry>(e =>
+        {
+            e.ToTable("ledger_entries");
+            e.HasKey(l => l.Id);
+            e.Property(l => l.AccountCode).HasMaxLength(32).IsRequired();
+            e.Property(l => l.DocumentNumber).HasMaxLength(80);
+            e.Property(l => l.PartnerId).HasMaxLength(64);
+            e.Property(l => l.PartnerName).HasMaxLength(200);
+            e.Property(l => l.Description).HasMaxLength(500);
+            e.Property(l => l.Debit).HasPrecision(18, 2);
+            e.Property(l => l.Credit).HasPrecision(18, 2);
+            e.Property(l => l.RunningBalance).HasPrecision(18, 2);
+            e.HasIndex(l => new { l.TenantId, l.FiscalPeriodId, l.AccountCode, l.PostingDate });
+            e.HasIndex(l => new { l.TenantId, l.FiscalPeriodId, l.PartnerName, l.DueDate });
+            e.HasOne(l => l.Tenant).WithMany().HasForeignKey(l => l.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.FiscalPeriod).WithMany().HasForeignKey(l => l.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<FinancialNotesDraft>(e =>
+        {
+            e.ToTable("financial_notes");
+            e.HasKey(n => n.Id);
+            e.HasIndex(n => new { n.TenantId, n.FiscalPeriodId, n.Version }).IsUnique();
+            e.HasOne(n => n.Tenant).WithMany().HasForeignKey(n => n.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(n => n.FiscalPeriod).WithMany().HasForeignKey(n => n.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -13,6 +13,9 @@ import { PeriodsPage } from './pages/PeriodsPage';
 import { TrialBalancePage } from './pages/TrialBalancePage';
 import { MappingsPage } from './pages/MappingsPage';
 import { StatementsPage } from './pages/StatementsPage';
+import { MonthlyOverviewPage } from './pages/MonthlyOverviewPage';
+import { LedgerPage } from './pages/LedgerPage';
+import { PolicyPage } from './pages/PolicyPage';
 import { McpAccessPage } from './pages/McpAccessPage';
 import { McpCallsPage } from './pages/McpCallsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
@@ -114,6 +117,17 @@ export function App() {
         <Route path="/prijava" element={<Navigate to={firstPath} replace />} />
 
         <Route
+          path="/mjesecni-pregled"
+          element={
+            hasPermission(user.permissions, P.ReportsAssignedRead) ? (
+              <MonthlyOverviewPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
           path="/izvjestaji"
           element={
             hasPermission(user.permissions, P.ReportsAssignedRead) ? (
@@ -136,10 +150,32 @@ export function App() {
         />
 
         <Route
+          path="/kartice"
+          element={
+            hasAnyPermission(user.permissions, [P.ImportsAssignedRead, P.ImportsAllRead]) ? (
+              <LedgerPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
           path="/mapiranje"
           element={
             hasPermission(user.permissions, P.MappingsAssignedRead) ? (
               <MappingsPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/politika"
+          element={
+            hasPermission(user.permissions, P.PoliciesAssignedRead) ? (
+              <PolicyPage user={user} />
             ) : (
               <NoAccessPage fallbackPath={firstPath} />
             )

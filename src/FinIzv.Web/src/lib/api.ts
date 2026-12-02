@@ -368,3 +368,214 @@ export interface ReportSnapshotItem {
   createdAt: string;
   finalizedAt?: string | null;
 }
+
+// ─── Faza 2 tipovi ────────────────────────────────────────────────────────────────────────
+
+export interface DepreciationRule {
+  assetGroup: string;
+  method: string;
+  annualRatePct: number;
+}
+
+export interface PolicyRulesProfile {
+  depreciationRules: DepreciationRule[];
+  inventoryValuationMethod: string;
+  revenueRecognitionPolicy: string;
+  materialityThresholdBam?: number | null;
+  specificAccountRules: string[];
+}
+
+export interface AccountingPolicyItem {
+  id: string;
+  tenantId: string;
+  fiscalYear: number;
+  version: number;
+  fileName?: string | null;
+  rawText: string;
+  extractedRules: PolicyRulesProfile;
+  status: 'Draft' | 'Approved';
+  createdAt: string;
+  approvedAt?: string | null;
+}
+
+export interface LedgerEntryItem {
+  id: string;
+  accountCode: string;
+  postingDate: string;
+  documentDate?: string | null;
+  dueDate?: string | null;
+  documentNumber: string;
+  partnerId?: string | null;
+  partnerName?: string | null;
+  description: string;
+  debit: number;
+  credit: number;
+  runningBalance: number;
+}
+
+export interface LedgerImportSummary {
+  tenantId: string;
+  fiscalPeriodId: string;
+  fileName: string;
+  importedCount: number;
+  totalDebit: number;
+  totalCredit: number;
+  distinctAccounts: number;
+  distinctPartners: number;
+}
+
+export interface AgingPartnerRow {
+  partnerName: string;
+  bucket0To30: number;
+  bucket31To60: number;
+  bucket61To90: number;
+  bucketOver90: number;
+  totalOpen: number;
+}
+
+export interface AgingSummary {
+  side: 'Receivables' | 'Payables';
+  asOfDate: string;
+  total0To30: number;
+  total31To60: number;
+  total61To90: number;
+  totalOver90: number;
+  grandTotal: number;
+  partners: AgingPartnerRow[];
+}
+
+export interface TopPartner {
+  partnerName: string;
+  partnerId?: string | null;
+  totalDebit: number;
+  totalCredit: number;
+  netBalance: number;
+  transactionCount: number;
+}
+
+export interface CashFlowLine {
+  code: string;
+  label: string;
+  section: string;
+  isSubtotal: boolean;
+  amount: number;
+}
+
+export interface CashFlowResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  periodLabel: string;
+  comparePeriodLabel?: string | null;
+  method: 'Indirect' | 'Direct';
+  operatingCashFlow: number;
+  investingCashFlow: number;
+  financingCashFlow: number;
+  netCashChange: number;
+  openingCashBalance: number;
+  closingCashBalance: number;
+  expectedClosingCash: number;
+  isCashReconciled: boolean;
+  reconciliationDifference: number;
+  lines: CashFlowLine[];
+}
+
+export interface EquityChangeRow {
+  description: string;
+  shareCapital: number;
+  reserves: number;
+  retainedEarnings: number;
+  accumulatedLoss: number;
+  currentResult: number;
+  totalEquity: number;
+}
+
+export interface EquityChangesResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  periodLabel: string;
+  comparePeriodLabel?: string | null;
+  openingTotalEquity: number;
+  closingTotalEquity: number;
+  rows: EquityChangeRow[];
+}
+
+export interface KpiMetric {
+  key: string;
+  label: string;
+  currentValue?: number | null;
+  previousValue?: number | null;
+  changePct?: number | null;
+  unit: 'currency' | 'percent' | 'ratio' | 'days';
+}
+
+export interface KpiSummary {
+  revenue: number;
+  expenses: number;
+  grossProfit: number;
+  grossMarginPct?: number | null;
+  ebitda: number;
+  ebitdaMarginPct?: number | null;
+  netResult: number;
+  netMarginPct?: number | null;
+  cashBalance: number;
+  receivablesBalance: number;
+  payablesBalance: number;
+  currentLiquidityRatio?: number | null;
+  debtToAssetsPct?: number | null;
+  dsoDays?: number | null;
+  dpoDays?: number | null;
+  cards: KpiMetric[];
+}
+
+export interface AccountingAnomaly {
+  severity: 'high' | 'medium' | 'low';
+  category: string;
+  accountCode?: string | null;
+  title: string;
+  explanation: string;
+  currentAmount?: number | null;
+  previousAmount?: number | null;
+  deviationPct?: number | null;
+}
+
+export interface ExpenseCategoryVariance {
+  aopCode: string;
+  label: string;
+  currentAmount: number;
+  previousAmount?: number | null;
+  varianceAmount?: number | null;
+  variancePct?: number | null;
+}
+
+export interface MonthlyOverview {
+  tenantId: string;
+  tenantName: string;
+  tenantJib: string;
+  currency: string;
+  isVip: boolean;
+  fiscalPeriodId: string;
+  periodLabel: string;
+  comparePeriodLabel?: string | null;
+  kpis: KpiSummary;
+  topExpenseCategories: ExpenseCategoryVariance[];
+  receivablesAging?: AgingSummary | null;
+  topCustomers: TopPartner[];
+  topSuppliers: TopPartner[];
+  anomalies: AccountingAnomaly[];
+  executiveSummaryBullets: string[];
+  generatedAt: string;
+}
+
+export interface FinancialNotesItem {
+  id: string;
+  tenantId: string;
+  fiscalPeriodId: string;
+  periodLabel: string;
+  version: number;
+  markdownContent: string;
+  status: 'Draft' | 'Approved';
+  createdAt: string;
+  updatedAt: string;
+}

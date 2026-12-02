@@ -67,4 +67,22 @@ public sealed class ReportsController(AccountingEngineService engine) : Controll
         var (bytes, fileName, contentType) = await engine.ExportSnapshotAsync(snapshotId, "pdf", ct);
         return File(bytes, contentType, fileName);
     }
+
+    [HttpGet("snapshots/{snapshotId:guid}/export/xml")]
+    [HasPermission(Permissions.ReportsAssignedExport)]
+    [NoMcp("Preuzimanje strukturiranog FIA/APIF XML fajla vrši se kroz aplikaciju; podaci su dostupni kroz alat finansijski_izvjestaj.")]
+    public async Task<IActionResult> ExportXml(Guid snapshotId, CancellationToken ct = default)
+    {
+        var (bytes, fileName, contentType) = await engine.ExportSnapshotAsync(snapshotId, "xml", ct);
+        return File(bytes, contentType, fileName);
+    }
+
+    [HttpGet("snapshots/{snapshotId:guid}/export/json")]
+    [HasPermission(Permissions.ReportsAssignedExport)]
+    [NoMcp("Preuzimanje strukturiranog FIA/APIF JSON fajla vrši se kroz aplikaciju; podaci su dostupni kroz alat finansijski_izvjestaj.")]
+    public async Task<IActionResult> ExportJson(Guid snapshotId, CancellationToken ct = default)
+    {
+        var (bytes, fileName, contentType) = await engine.ExportSnapshotAsync(snapshotId, "json", ct);
+        return File(bytes, contentType, fileName);
+    }
 }

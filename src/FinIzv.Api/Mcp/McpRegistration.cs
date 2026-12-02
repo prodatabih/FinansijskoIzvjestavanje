@@ -37,11 +37,14 @@ public static class McpRegistration
         typeof(McpImportTemplateTools),
         typeof(McpTrialBalanceTools),
         typeof(McpMappingTools),
-        typeof(McpReportTools)
+        typeof(McpReportTools),
+        typeof(McpPolicyTools),
+        typeof(McpLedgerTools),
+        typeof(McpManagementTools)
     ];
 
     public const string ServerInstructions = """
-        Finansijsko izvještavanje vodi registar firmi, fiskalne periode, bruto bilanse, kartice konta, poslovne politike, AOP mapiranja (FBiH – FIA i RS – APIF) i zakonske te mjesečne finansijske izvještaje.
+        Finansijsko izvještavanje vodi registar firmi, fiskalne periode, bruto bilanse, analitičke kartice konta, poslovne politike, AOP mapiranja (FBiH – FIA i RS – APIF), zakonske izvještaje (BS, BU, Cash Flow, Promjene na kapitalu, Bilješke) i VIP mjesečne preglede.
         Odgovaraj na bosanskom (ijekavica).
         Zapise korisniku navodi nazivom i oznakom (šifrom), a interne Id-eve ne prikazuj osim kad su potrebni za tehničku provjeru.
         Za današnji datum, prijavljenog korisnika i njegova prava pozovi alat ko_sam_ja.
@@ -89,7 +92,7 @@ public static class McpRegistration
                 {
                     Name = "finizv",
                     Title = "Finansijsko izvještavanje",
-                    Version = "0.2.0"
+                    Version = "0.3.0"
                 };
                 o.ServerInstructions = ServerInstructions;
             })
@@ -104,7 +107,12 @@ public static class McpRegistration
             .WithTools<McpImportTemplateTools>(McpOutput.Json)
             .WithTools<McpTrialBalanceTools>(McpOutput.Json)
             .WithTools<McpMappingTools>(McpOutput.Json)
-            .WithTools<McpReportTools>(McpOutput.Json);
+            .WithTools<McpReportTools>(McpOutput.Json)
+            .WithTools<McpPolicyTools>(McpOutput.Json)
+            .WithTools<McpLedgerTools>(McpOutput.Json)
+            .WithTools<McpManagementTools>(McpOutput.Json)
+            .WithPrompts<McpPrompts>()
+            .WithResources<McpResources>();
 
         return services;
     }
@@ -144,12 +152,16 @@ public sealed class McpToolCatalogService(IAuthorizationService authorizationSer
                 if (!authorized) continue;
 
                 var description = method.GetCustomAttribute<DescriptionAttribute>()?.Description ?? string.Empty;
+                var isDestructive = !toolAttr.ReadOnly &&
+                    method.GetCustomAttributes<McpMirrorsAttribute>().Any(m =>
+                        m.ControllerType.GetMethod(m.ActionName)?.GetCustomAttribute<Microsoft.AspNetCore.Mvc.HttpDeleteAttribute>() is not null);
+
                 result.Add(new AvailableMcpToolDto(
                     Name: toolAttr.Name ?? method.Name,
                     Title: toolAttr.Title ?? toolAttr.Name ?? method.Name,
                     Description: description,
                     ReadOnly: toolAttr.ReadOnly,
-                    Destructive: toolAttr.Destructive));
+                    Destructive: isDestructive));
             }
         }
 
