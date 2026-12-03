@@ -30,12 +30,11 @@ docker compose up -d
 Ovo podiže PostgreSQL 16 na `localhost:5432` sa bazom `finizv` i korisnikom `finizv_admin` / `finizv_dev_password` (tačno kako je podešeno u `src/FinIzv.Api/appsettings.Development.json`).
 
 **Opcija B — Lokalni PostgreSQL 16 na Windows-u (bez Docker-a):**
-Kreirajte korisnika i bazu u `psql` ili `pgAdmin`:
-```sql
-CREATE USER finizv_admin WITH PASSWORD 'finizv_dev_password';
-CREATE DATABASE finizv OWNER finizv_admin;
+Upišite svoj postojeći PostgreSQL `Username` i `Password` (npr. `postgres` ili nalog sa `webpos`-a koji ima pravo kreiranja baze) u `src/FinIzv.Api/appsettings.json` pod `ConnectionStrings:DefaultConnection`:
+```json
+"DefaultConnection": "Host=localhost;Port=5432;Database=finizv;Username=postgres;Password=VASA_LOZINKA"
 ```
-(Ako koristite druge kredencijale, ažurirajte `ConnectionStrings:DefaultConnection` u `src/FinIzv.Api/appsettings.Development.json`.)
+Aplikacija pri prvom pokretanju **sama automatski kreira bazu `finizv`**, sve tabele (EF Core migracije), RLS politike, FBiH/RS AOP šeme i uloge. *(Ako vaš PostgreSQL korisnik nema pravo `CREATEDB`, jednom izvršite `CREATE DATABASE finizv;` u pgAdmin-u ili `psql`-u.)*
 
 ### 4. Kompajliranje i pokretanje u Visual Studio 2022
 1. Dvokliknite **`FinIzv.sln`** (ili `File → Open → Project/Solution → FinIzv.sln`).

@@ -149,6 +149,8 @@ public static class DbSeeder
             return;
         }
 
+        await EnsurePostgresDatabaseExistsAsync(db, ct);
+
         // Siguran prelazak ako je razvojna baza ranije kreirana preko EnsureCreated bez __EFMigrationsHistory
         const string baselineSql = """
             DO $$
@@ -170,6 +172,51 @@ public static class DbSeeder
 
         await db.Database.ExecuteSqlRawAsync(baselineSql, ct);
         await db.Database.MigrateAsync(ct);
+    }
+
+    /// <summary>
+    /// Automatski kreira PostgreSQL bazu iz DefaultConnection stringa ako još ne postoji
+    /// (povezuje se na sistemsku bazu 'postgres' istim korisnikom i lozinkom).
+    /// </summary>
+    private static async Task EnsurePostgresDatabaseExistsAsync(AppDbContext db, CancellationToken ct)
+    {
+        var connStr = db.Database.GetConnectionString();
+        if (string.IsNullOrWhiteSpace(connStr))
+            return;
+
+        var builder = new Npgsql.NpgsqlConnectionStringBuilder(connStr);
+        var targetDb = builder.Database;
+        if (string.IsNullOrWhiteSpace(targetDb) || string.Equals(targetDb, "postgres", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        // Provjeri sigurnost naziva baze prije CREATE DATABASE
+        if (!targetDb.All(c => char.IsLetterOrDigit(c) || c is '_' or '-'))
+            return;
+
+        builder.Database = "postgres";
+        builder.Pooling = false;
+
+        try
+        {
+            await using var adminConn = new Npgsql.NpgsqlConnection(builder.ConnectionString);
+            await adminConn.OpenAsync(ct);
+
+            await using var checkCmd = adminConn.CreateCommand();
+            checkCmd.CommandText = "SELECT 1 FROM pg_database WHERE datname = @name;";
+            checkCmd.Parameters.AddWithValue("name", targetDb);
+            var exists = await checkCmd.ExecuteScalarAsync(ct);
+
+            if (exists is null)
+            {
+                await using var createCmd = adminConn.CreateCommand();
+                createCmd.CommandText = $"CREATE DATABASE \"{targetDb}\";";
+                await createCmd.ExecuteNonQueryAsync(ct);
+            }
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == "42501")
+        {
+            // Korisnik nema CREATEDB pravo — nastavi prema MigrateAsync (radi ako baza već postoji)
+        }
     }
 
     /// <summary>
