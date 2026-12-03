@@ -49,12 +49,12 @@ jobs:
           npm ci
           npm run build
 
-      - name: Podesi .NET 10 SDK
+      - name: Podesi .NET 8 LTS SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 8.0.x
 
       - name: Restore, Build i svi testovi (Unit + PostgreSQL Integracioni + MCP Paritet)
         run: |
-          dotnet restore FinIzv.slnx
-          dotnet test FinIzv.slnx --configuration Release --verbosity normal
+          dotnet restore FinIzv.sln
+          dotnet test FinIzv.sln --configuration Release -p:SkipFrontendBuild=true --verbosity normal

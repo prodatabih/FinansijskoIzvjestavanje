@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <WebDir>$(MSBuildProjectDirectory)\..\FinIzv.Web</WebDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,10 +14,19 @@
 
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.14">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
   </ItemGroup>
+
+  <!-- Automatski build React frontenda pri prvom Build-u u Visual Studio 2022 (ako wwwroot/index.html ne postoji) -->
+  <Target Name="BuildFrontendForVisualStudio" BeforeTargets="Build"
+          Condition="'$(SkipFrontendBuild)' != 'true' And Exists('$(WebDir)\package.json') And (!Exists('$(MSBuildProjectDirectory)\wwwroot\index.html') Or '$(ForceFrontendBuild)' == 'true')">
+    <Message Importance="high" Text="FinIzv.Web: Instalacija npm paketa (prvi build)..." Condition="!Exists('$(WebDir)\node_modules')" />
+    <Exec Command="npm ci" WorkingDirectory="$(WebDir)" Condition="!Exists('$(WebDir)\node_modules')" />
+    <Message Importance="high" Text="FinIzv.Web: Build React frontenda u wwwroot..." />
+    <Exec Command="npm run build" WorkingDirectory="$(WebDir)" />
+  </Target>
 
 </Project>

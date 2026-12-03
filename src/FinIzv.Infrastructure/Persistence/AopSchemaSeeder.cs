@@ -44,10 +44,11 @@ public static class AopSchemaSeeder
 
         if (existingSchema is not null)
         {
-            var existingPatterns = await db.AccountMappings
+            var existingPatterns = (await db.AccountMappings
                 .Where(m => m.SchemaId == existingSchema.Id && m.TenantId == null)
                 .Select(m => m.AccountPattern)
-                .ToHashSetAsync(StringComparer.OrdinalIgnoreCase, ct);
+                .ToListAsync(ct))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var lineByAop = existingSchema.Lines.ToDictionary(l => l.AopCode, StringComparer.OrdinalIgnoreCase);
             var addedAny = false;

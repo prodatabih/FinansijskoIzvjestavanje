@@ -102,10 +102,11 @@ public static class DbSeeder
                 throw new InvalidOperationException($"Kreiranje role {name} nije uspjelo: {string.Join(", ", result.Errors.Select(e => e.Description))}");
         }
 
-        var existing = await db.RolePermissions
+        var existing = (await db.RolePermissions
             .Where(rp => rp.RoleId == role.Id)
             .Select(rp => rp.Permission)
-            .ToHashSetAsync(ct);
+            .ToListAsync(ct))
+            .ToHashSet();
 
         foreach (var perm in permissions.Where(Permissions.Exists))
         {

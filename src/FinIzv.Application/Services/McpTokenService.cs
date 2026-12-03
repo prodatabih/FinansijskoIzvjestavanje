@@ -173,7 +173,7 @@ public sealed class McpTokenService(
     public static string ComputeSha256Hex(string plaintextToken)
     {
         var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(plaintextToken));
-        return Convert.ToHexStringLower(hashBytes);
+        return Convert.ToHexString(hashBytes).ToLowerInvariant();
     }
 
     private static string ResolveStatus(McpToken token, DateTimeOffset now)
