@@ -208,14 +208,24 @@ public static class DbSeeder
 
             if (exists is null)
             {
-                await using var createCmd = adminConn.CreateCommand();
-                createCmd.CommandText = $"CREATE DATABASE \"{targetDb}\";";
-                await createCmd.ExecuteNonQueryAsync(ct);
+                try
+                {
+                    await using var createCmd = adminConn.CreateCommand();
+                    createCmd.CommandText = $"CREATE DATABASE \"{targetDb}\";";
+                    await createCmd.ExecuteNonQueryAsync(ct);
+                }
+                catch (Npgsql.PostgresException ex) when (ex.SqlState == "42501")
+                {
+                    throw new InvalidOperationException(
+                        $"Aplikacija je pokušala automatski kreirati bazu '{targetDb}', ali PostgreSQL korisnik '{builder.Username}' nema pravo CREATEDB. " +
+                        $"Upišite administratorski PostgreSQL nalog (npr. Username=postgres) u appsettings.json da bi aplikacija sama kreirala bazu.",
+                        ex);
+                }
             }
         }
         catch (Npgsql.PostgresException ex) when (ex.SqlState == "42501")
         {
-            // Korisnik nema CREATEDB pravo — nastavi prema MigrateAsync (radi ako baza već postoji)
+            // Ako korisnik ne može pristupiti ni sistemskoj bazi 'postgres', nastavi prema MigrateAsync (radi ako baza već postoji)
         }
     }
 
