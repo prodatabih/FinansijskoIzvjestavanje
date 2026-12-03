@@ -33,5 +33,8 @@ public interface IAppDbContext
     DbSet<LedgerEntry> LedgerEntries { get; }
     DbSet<FinancialNotesDraft> FinancialNotes { get; }
 
+    // Faza 3: Ad-hoc analitika
+    DbSet<SavedAnalysis> SavedAnalyses { get; }
+
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

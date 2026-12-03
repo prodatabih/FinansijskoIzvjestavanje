@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   apiFetch,
@@ -12,6 +13,7 @@ import { hasPermission, P } from '../lib/permissions';
 import { formatDecimal, formatPercent, UNMEASURABLE_MARK } from '../lib/format';
 import {
   Badge,
+  Button,
   Card,
   CardHeader,
   EmptyState,
@@ -85,7 +87,9 @@ function FinancialBarChart({
 }
 
 export function MonthlyOverviewPage({ user }: { user: CurrentUser }) {
+  const navigate = useNavigate();
   const canExport = hasPermission(user.permissions, P.ReportsAssignedExport);
+  const canCreateTenant = hasPermission(user.permissions, P.TenantsAllWrite);
 
   const [tenantId, setTenantId] = useState('');
   const [periodId, setPeriodId] = useState('');
@@ -135,6 +139,8 @@ export function MonthlyOverviewPage({ user }: { user: CurrentUser }) {
   const exportQs = new URLSearchParams({ tenantId, fiscalPeriodId: periodId });
   if (comparePeriodId && comparePeriodId !== periodId) exportQs.set('compareFiscalPeriodId', comparePeriodId);
 
+  const hasTenants = (tenantsQuery.data?.length ?? 0) > 0;
+
   return (
     <>
       <div>
@@ -144,68 +150,93 @@ export function MonthlyOverviewPage({ user }: { user: CurrentUser }) {
         </p>
       </div>
 
-      <Card>
-        <CardHeader
-          title="Parametri pregleda"
-          actions={
-            canExport && data ? (
-              <div className="flex items-center gap-2">
-                <a
-                  href={`/api/v1/management/monthly-overview/export/xlsx?${exportQs.toString()}`}
-                  className="inline-flex items-center rounded border border-rule-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-2"
-                >
-                  Izvoz XLSX
-                </a>
-                <a
-                  href={`/api/v1/management/monthly-overview/export/pdf?${exportQs.toString()}`}
-                  className="inline-flex items-center rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-accent-ink"
-                >
-                  Izvoz PDF
-                </a>
-              </div>
-            ) : undefined
-          }
-        />
-        <Toolbar>
-          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
-            <Field label="Firma" htmlFor="vip-tenant">
-              <Select id="vip-tenant" value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
-                {tenantsQuery.data?.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.code} — {t.name} {t.isVip ? '(VIP)' : ''}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Tekući period" htmlFor="vip-period">
-              <Select id="vip-period" value={periodId} onChange={(e) => setPeriodId(e.target.value)}>
-                {periodsQuery.data?.map((p) => (
-                  <option key={p.id} value={p.id}>{p.label}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Uporedni period" htmlFor="vip-compare">
-              <Select id="vip-compare" value={comparePeriodId} onChange={(e) => setComparePeriodId(e.target.value)}>
-                <option value="">Bez poređenja</option>
-                {periodsQuery.data
-                  ?.filter((p) => p.id !== periodId)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>{p.label}</option>
-                  ))}
-              </Select>
-            </Field>
-          </div>
-        </Toolbar>
-      </Card>
-
-      {!periodId ? (
+      {tenantsQuery.isLoading ? (
+        <Card><Spinner label="Učitavanje firmi…" /></Card>
+      ) : tenantsQuery.isError ? (
+        <ErrorNotice error={tenantsQuery.error} onRetry={() => tenantsQuery.refetch()} />
+      ) : !hasTenants ? (
         <Card>
           <EmptyState
-            title="Izaberite firmu i fiskalni period"
-            description="Otvorite period i uvezite bruto bilans da biste dobili menadžerski pregled."
+            title="Još nema unesenih firmi"
+            description="Da biste koristili mjesečni pregled i finansijske izvještaje, prvo dodajte firmu (klijenta) u registru firmi."
+            action={
+              canCreateTenant ? (
+                <Button variant="primary" onClick={() => navigate('/firme')}>
+                  Otvori Registar firmi
+                </Button>
+              ) : undefined
+            }
           />
         </Card>
-      ) : overviewQuery.isLoading ? (
+      ) : (
+        <>
+          <Card>
+            <CardHeader
+              title="Parametri pregleda"
+              actions={
+                canExport && data ? (
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={`/api/v1/management/monthly-overview/export/xlsx?${exportQs.toString()}`}
+                      className="inline-flex items-center rounded border border-rule-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink hover:bg-surface-2"
+                    >
+                      Izvoz XLSX
+                    </a>
+                    <a
+                      href={`/api/v1/management/monthly-overview/export/pdf?${exportQs.toString()}`}
+                      className="inline-flex items-center rounded bg-accent px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-accent-ink"
+                    >
+                      Izvoz PDF
+                    </a>
+                  </div>
+                ) : undefined
+              }
+            />
+            <Toolbar>
+              <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
+                <Field label="Firma" htmlFor="vip-tenant">
+                  <Select id="vip-tenant" value={tenantId} onChange={(e) => setTenantId(e.target.value)}>
+                    {tenantsQuery.data?.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.code} — {t.name} {t.isVip ? '(VIP)' : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Tekući period" htmlFor="vip-period">
+                  <Select id="vip-period" value={periodId} onChange={(e) => setPeriodId(e.target.value)}>
+                    {periodsQuery.data?.map((p) => (
+                      <option key={p.id} value={p.id}>{p.label}</option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Uporedni period" htmlFor="vip-compare">
+                  <Select id="vip-compare" value={comparePeriodId} onChange={(e) => setComparePeriodId(e.target.value)}>
+                    <option value="">Bez poređenja</option>
+                    {periodsQuery.data
+                      ?.filter((p) => p.id !== periodId)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>{p.label}</option>
+                      ))}
+                  </Select>
+                </Field>
+              </div>
+            </Toolbar>
+          </Card>
+
+          {!periodId ? (
+            <Card>
+              <EmptyState
+                title="Izaberite ili otvorite fiskalni period"
+                description="Otvorite fiskalni period i uvezite bruto bilans da biste dobili menadžerski pregled."
+                action={
+                  <Button variant="secondary" onClick={() => navigate('/periodi')}>
+                    Otvori Periode
+                  </Button>
+                }
+              />
+            </Card>
+          ) : overviewQuery.isLoading ? (
         <Card><Spinner /></Card>
       ) : overviewQuery.isError ? (
         <ErrorNotice error={overviewQuery.error} onRetry={() => overviewQuery.refetch()} />
@@ -364,6 +395,8 @@ export function MonthlyOverviewPage({ user }: { user: CurrentUser }) {
           )}
         </>
       ) : null}
+        </>
+      )}
     </>
   );
 }

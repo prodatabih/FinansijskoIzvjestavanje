@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FinIzv.Domain\FinIzv.Domain.csproj" />
     <ProjectReference Include="..\..\src\FinIzv.Application\FinIzv.Application.csproj" />
+    <ProjectReference Include="..\..\src\FinIzv.Infrastructure\FinIzv.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

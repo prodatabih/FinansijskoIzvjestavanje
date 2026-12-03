@@ -32,7 +32,11 @@ public sealed class FiscalPeriodService(
         if (!await tenantScope.CanAccessTenantAsync(tenantId, ct))
             throw DomainException.NotFound("TENANT_NOT_FOUND", "Firma nije pronađena.");
 
+        var allowedYear = await tenantScope.GetAllowedFiscalYearAsync(tenantId, ct);
+
         var query = db.FiscalPeriods.AsNoTracking().Where(p => p.TenantId == tenantId);
+        if (allowedYear.HasValue)
+            query = query.Where(p => p.Year == allowedYear.Value);
         if (year.HasValue)
             query = query.Where(p => p.Year == year.Value);
 

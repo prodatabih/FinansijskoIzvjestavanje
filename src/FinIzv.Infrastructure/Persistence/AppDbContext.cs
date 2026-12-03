@@ -34,6 +34,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
     public DbSet<FinancialNotesDraft> FinancialNotes => Set<FinancialNotesDraft>();
 
+    // Faza 3: Ad-hoc analitika
+    public DbSet<SavedAnalysis> SavedAnalyses => Set<SavedAnalysis>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -252,6 +255,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasIndex(n => new { n.TenantId, n.FiscalPeriodId, n.Version }).IsUnique();
             e.HasOne(n => n.Tenant).WithMany().HasForeignKey(n => n.TenantId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(n => n.FiscalPeriod).WithMany().HasForeignKey(n => n.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ─── Faza 3 entiteti ──────────────────────────────────────────────────────────
+
+        builder.Entity<SavedAnalysis>(e =>
+        {
+            e.ToTable("saved_analyses");
+            e.HasKey(a => a.Id);
+            e.Property(a => a.Name).HasMaxLength(150).IsRequired();
+            e.Property(a => a.Description).HasMaxLength(500);
+            e.Property(a => a.ChartType).HasMaxLength(20).IsRequired();
+            e.HasIndex(a => new { a.TenantId, a.CreatedAt });
+            e.HasOne(a => a.Tenant).WithMany().HasForeignKey(a => a.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

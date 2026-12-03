@@ -16,6 +16,8 @@ import { StatementsPage } from './pages/StatementsPage';
 import { MonthlyOverviewPage } from './pages/MonthlyOverviewPage';
 import { LedgerPage } from './pages/LedgerPage';
 import { PolicyPage } from './pages/PolicyPage';
+import { AskDataPage } from './pages/AskDataPage';
+import { UsersAndRolesPage } from './pages/UsersAndRolesPage';
 import { McpAccessPage } from './pages/McpAccessPage';
 import { McpCallsPage } from './pages/McpCallsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
@@ -139,6 +141,17 @@ export function App() {
         />
 
         <Route
+          path="/pitaj-podatke"
+          element={
+            hasPermission(user.permissions, P.AnalyticsAssignedQuery) ? (
+              <AskDataPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
           path="/bruto-bilans"
           element={
             hasAnyPermission(user.permissions, [P.ImportsAssignedRead, P.ImportsAllRead]) ? (
@@ -198,6 +211,17 @@ export function App() {
           element={
             hasPermission(user.permissions, P.PeriodsAssignedRead) ? (
               <PeriodsPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/korisnici"
+          element={
+            hasAnyPermission(user.permissions, [P.UsersAllManage, P.RolesAllManage]) ? (
+              <UsersAndRolesPage user={user} />
             ) : (
               <NoAccessPage fallbackPath={firstPath} />
             )

@@ -29,6 +29,12 @@ export const NAV_ITEMS: NavItemDef[] = [
     anyOf: [P.ReportsAssignedRead],
   },
   {
+    group: 'Izvještaji',
+    label: 'Pitaj podatke',
+    path: '/pitaj-podatke',
+    anyOf: [P.AnalyticsAssignedQuery],
+  },
+  {
     group: 'Podaci',
     label: 'Bruto bilans',
     path: '/bruto-bilans',
@@ -63,6 +69,12 @@ export const NAV_ITEMS: NavItemDef[] = [
     label: 'Periodi',
     path: '/periodi',
     anyOf: [P.PeriodsAssignedRead],
+  },
+  {
+    group: 'Administracija',
+    label: 'Korisnici i uloge',
+    path: '/korisnici',
+    anyOf: [P.UsersAllManage, P.RolesAllManage],
   },
   {
     group: 'Administracija',

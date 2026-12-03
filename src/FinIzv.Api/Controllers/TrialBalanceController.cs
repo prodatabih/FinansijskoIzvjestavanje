@@ -64,4 +64,42 @@ public sealed class TrialBalanceController(TrialBalanceService trialBalance) : C
             tenantId, fiscalPeriodId, stream, file.FileName, templateId, importMode, ct);
         return Created(string.Empty, summary);
     }
+
+    public sealed record UploadTrialBalanceBase64Request(
+        Guid TenantId,
+        Guid FiscalPeriodId,
+        string FileName,
+        string FileContentBase64,
+        Guid? TemplateId = null,
+        TrialBalanceImportMode ImportMode = TrialBalanceImportMode.Cumulative);
+
+    [HttpPost("upload-base64")]
+    [HasAnyPermission(Permissions.ImportsAssignedWrite, Permissions.ImportsAllWrite)]
+    [NoMcp("Učitavanje binarnih XLSX/CSV/XML fajlova vrši se kroz aplikaciju; strukturirani unos dostupan je kroz alat uvezi_bruto_bilans.")]
+    [RequestSizeLimit(35 * 1024 * 1024)]
+    public async Task<ActionResult<TrialBalanceImportSummaryDto>> UploadFileBase64(
+        [FromBody] UploadTrialBalanceBase64Request request,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.FileContentBase64) || string.IsNullOrWhiteSpace(request.FileName))
+            throw DomainException.Validation("EMPTY_UPLOAD", "Odaberite XLSX, CSV ili XML fajl bruto bilansa.");
+
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(request.FileContentBase64);
+        }
+        catch (FormatException)
+        {
+            throw DomainException.Validation("INVALID_UPLOAD", "Sadržaj fajla nije ispravno kodiran.");
+        }
+
+        if (bytes.Length == 0)
+            throw DomainException.Validation("EMPTY_UPLOAD", "Odabrani fajl je prazan.");
+
+        await using var stream = new MemoryStream(bytes, writable: false);
+        var summary = await trialBalance.ImportFromFileAsync(
+            request.TenantId, request.FiscalPeriodId, stream, request.FileName, request.TemplateId, request.ImportMode, ct);
+        return Created(string.Empty, summary);
+    }
 }

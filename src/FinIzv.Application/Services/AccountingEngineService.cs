@@ -111,12 +111,18 @@ public sealed class AccountingEngineService(
             .FirstOrDefaultAsync(p => p.Id == fiscalPeriodId && p.TenantId == tenantId, ct)
             ?? throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
 
+        var allowedYear = await tenantScope.GetAllowedFiscalYearAsync(tenantId, ct);
+        if (allowedYear.HasValue && period.Year != allowedYear.Value)
+            throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
+
         FiscalPeriod? comparePeriod = null;
         if (compareFiscalPeriodId.HasValue)
         {
             comparePeriod = await db.FiscalPeriods.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.Id == compareFiscalPeriodId.Value && p.TenantId == tenantId, ct)
                 ?? throw DomainException.NotFound("COMPARE_PERIOD_NOT_FOUND", "Uporedni fiskalni period nije pronađen.");
+            if (allowedYear.HasValue && comparePeriod.Year != allowedYear.Value)
+                throw DomainException.NotFound("COMPARE_PERIOD_NOT_FOUND", "Uporedni fiskalni period nije pronađen.");
         }
 
         var effectiveJurisdiction = await schemaService.ResolveEffectiveJurisdictionAsync(tenant.Jurisdiction, ct);

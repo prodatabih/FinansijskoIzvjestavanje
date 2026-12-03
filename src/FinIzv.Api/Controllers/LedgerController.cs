@@ -78,4 +78,40 @@ public sealed class LedgerController(LedgerService ledger) : ControllerBase
         var summary = await ledger.ImportFromFileAsync(tenantId, fiscalPeriodId, stream, file.FileName, replaceExisting, ct);
         return Created(string.Empty, summary);
     }
+
+    public sealed record UploadLedgerBase64Request(
+        Guid TenantId,
+        Guid FiscalPeriodId,
+        string FileName,
+        string FileContentBase64,
+        bool ReplaceExisting = true);
+
+    [HttpPost("upload-base64")]
+    [HasAnyPermission(Permissions.ImportsAssignedWrite, Permissions.ImportsAllWrite)]
+    [NoMcp("Učitavanje binarnih XLSX/CSV fajlova kartica vrši se kroz aplikaciju; za strukturirani unos postoji alat uvezi_karticu_konta.")]
+    [RequestSizeLimit(40 * 1024 * 1024)]
+    public async Task<ActionResult<LedgerImportSummaryDto>> UploadFileBase64(
+        [FromBody] UploadLedgerBase64Request request,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.FileContentBase64) || string.IsNullOrWhiteSpace(request.FileName))
+            throw DomainException.Validation("EMPTY_UPLOAD", "Odaberite XLSX ili CSV fajl kartice konta.");
+
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(request.FileContentBase64);
+        }
+        catch (FormatException)
+        {
+            throw DomainException.Validation("INVALID_UPLOAD", "Sadržaj fajla nije ispravno kodiran.");
+        }
+
+        if (bytes.Length == 0)
+            throw DomainException.Validation("EMPTY_UPLOAD", "Odabrani fajl je prazan.");
+
+        await using var stream = new MemoryStream(bytes, writable: false);
+        var summary = await ledger.ImportFromFileAsync(request.TenantId, request.FiscalPeriodId, stream, request.FileName, request.ReplaceExisting, ct);
+        return Created(string.Empty, summary);
+    }
 }

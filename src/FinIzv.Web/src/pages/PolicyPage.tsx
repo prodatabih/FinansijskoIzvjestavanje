@@ -5,6 +5,7 @@ import {
   ApiError,
   apiFetch,
   CurrentUser,
+  fileToBase64,
   TenantItem,
 } from '../lib/api';
 import { hasPermission, P } from '../lib/permissions';
@@ -82,18 +83,25 @@ export function PolicyPage({ user }: { user: CurrentUser }) {
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
-      const form = new FormData();
-      form.append('tenantId', tenantId);
-      form.append('fiscalYear', String(fiscalYear));
-      form.append('file', file);
-      return apiFetch<AccountingPolicyItem>('/api/v1/policies/upload', { method: 'POST', body: form });
+      const fileContentBase64 = await fileToBase64(file);
+      return apiFetch<AccountingPolicyItem>('/api/v1/policies/upload-base64', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenantId,
+          fiscalYear,
+          fileName: file.name,
+          fileContentBase64,
+        }),
+      });
     },
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['policy-active', tenantId, fiscalYear] });
-      if (fileRef.current) fileRef.current.value = '';
       setNotice({ tone: 'good', text: `✓ Dokument „${saved.fileName}“ je učitan i pravila su ekstrahovana (v${saved.version}).` });
     },
     onError: (err) => setNotice({ tone: 'bad', text: err instanceof ApiError ? err.message : 'Učitavanje dokumenta nije uspjelo.' }),
+    onSettled: () => {
+      if (fileRef.current) fileRef.current.value = '';
+    },
   });
 
   const approveMutation = useMutation({

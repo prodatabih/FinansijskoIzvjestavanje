@@ -80,4 +80,16 @@ public sealed class TenantScopeService(IAppDbContext db, ICurrentUser currentUse
         var scope = await GetScopeAsync(ct);
         return scope.HasAllTenants || scope.AllowedTenantIds.Contains(tenantId);
     }
+
+    public async Task<int?> GetAllowedFiscalYearAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        var scope = await GetScopeAsync(ct);
+        if (scope.HasAllTenants || currentUser.UserId is null)
+            return null;
+
+        var access = await db.UserTenantAccesses.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.UserId == currentUser.UserId.Value && a.TenantId == tenantId, ct);
+
+        return access?.AllowedFiscalYear;
+    }
 }

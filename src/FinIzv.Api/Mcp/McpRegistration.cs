@@ -40,11 +40,13 @@ public static class McpRegistration
         typeof(McpReportTools),
         typeof(McpPolicyTools),
         typeof(McpLedgerTools),
-        typeof(McpManagementTools)
+        typeof(McpManagementTools),
+        typeof(McpAnalyticsTools),
+        typeof(McpAdminTools)
     ];
 
     public const string ServerInstructions = """
-        Finansijsko izvještavanje vodi registar firmi, fiskalne periode, bruto bilanse, analitičke kartice konta, poslovne politike, AOP mapiranja (FBiH – FIA i RS – APIF), zakonske izvještaje (BS, BU, Cash Flow, Promjene na kapitalu, Bilješke) i VIP mjesečne preglede.
+        Finansijsko izvještavanje vodi registar firmi, fiskalne periode, bruto bilanse, analitičke kartice konta, poslovne politike, AOP mapiranja (FBiH – FIA i RS – APIF), zakonske izvještaje (BS, BU, Cash Flow, Promjene na kapitalu, Bilješke), VIP mjesečne preglede, ad-hoc analitiku ("Pitaj podatke") i administraciju korisnika i uloga.
         Odgovaraj na bosanskom (ijekavica).
         Zapise korisniku navodi nazivom i oznakom (šifrom), a interne Id-eve ne prikazuj osim kad su potrebni za tehničku provjeru.
         Za današnji datum, prijavljenog korisnika i njegova prava pozovi alat ko_sam_ja.
@@ -92,7 +94,7 @@ public static class McpRegistration
                 {
                     Name = "finizv",
                     Title = "Finansijsko izvještavanje",
-                    Version = "0.3.0"
+                    Version = "1.0.0"
                 };
                 o.ServerInstructions = ServerInstructions;
             })
@@ -111,6 +113,8 @@ public static class McpRegistration
             .WithTools<McpPolicyTools>(McpOutput.Json)
             .WithTools<McpLedgerTools>(McpOutput.Json)
             .WithTools<McpManagementTools>(McpOutput.Json)
+            .WithTools<McpAnalyticsTools>(McpOutput.Json)
+            .WithTools<McpAdminTools>(McpOutput.Json)
             .WithPrompts<McpPrompts>()
             .WithResources<McpResources>();
 

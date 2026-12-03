@@ -5,6 +5,7 @@ import {
   ApiError,
   apiFetch,
   CurrentUser,
+  fileToBase64,
   FiscalPeriodItem,
   LedgerEntryItem,
   LedgerImportSummary,
@@ -102,24 +103,31 @@ export function LedgerPage({ user }: { user: CurrentUser }) {
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
-      const form = new FormData();
-      form.append('tenantId', tenantId);
-      form.append('fiscalPeriodId', periodId);
-      form.append('replaceExisting', 'true');
-      form.append('file', file);
-      return apiFetch<LedgerImportSummary>('/api/v1/ledger/upload', { method: 'POST', body: form });
+      const fileContentBase64 = await fileToBase64(file);
+      return apiFetch<LedgerImportSummary>('/api/v1/ledger/upload-base64', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenantId,
+          fiscalPeriodId: periodId,
+          fileName: file.name,
+          fileContentBase64,
+          replaceExisting: true,
+        }),
+      });
     },
     onSuccess: (sum) => {
       qc.invalidateQueries({ queryKey: ['ledger-entries'] });
       qc.invalidateQueries({ queryKey: ['ledger-aging'] });
       qc.invalidateQueries({ queryKey: ['ledger-partners'] });
-      if (fileRef.current) fileRef.current.value = '';
       setNotice({
         tone: 'good',
         text: `✓ Uvezeno ${sum.importedCount} knjiženja (${sum.distinctAccounts} konta, ${sum.distinctPartners} partnera) iz fajla „${sum.fileName}“.`,
       });
     },
     onError: (err) => setNotice({ tone: 'bad', text: err instanceof ApiError ? err.message : 'Uvoz kartice nije uspio.' }),
+    onSettled: () => {
+      if (fileRef.current) fileRef.current.value = '';
+    },
   });
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {

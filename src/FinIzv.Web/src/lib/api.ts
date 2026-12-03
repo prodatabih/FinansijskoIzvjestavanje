@@ -99,6 +99,18 @@ export function shouldRetryQuery(failureCount: number, error: unknown): boolean 
   return true;
 }
 
+/** Čita lokalni fajl u base64 string (radi pouzdano i kroz Preview proxy i ako je fajl otvoren u Excelu). */
+export async function fileToBase64(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 // Tipovi API odgovora
 export interface CurrentUser {
   id: string;
@@ -579,3 +591,101 @@ export interface FinancialNotesItem {
   createdAt: string;
   updatedAt: string;
 }
+
+// ─── Faza 3 tipovi ────────────────────────────────────────────────────────────────────────
+
+export interface AnalyticalQueryDsl {
+  dataset: 'trial_balance' | 'ledger';
+  fiscalPeriodId?: string | null;
+  year?: number | null;
+  accountPrefixes?: string[] | null;
+  partnerContains?: string | null;
+  descriptionContains?: string | null;
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  minAmount?: number | null;
+  maxAmount?: number | null;
+  groupBy: 'none' | 'account' | 'account_class' | 'month' | 'partner' | 'period';
+  metric: 'net_balance' | 'debit' | 'credit' | 'abs_balance' | 'count';
+  sortDirection: 'desc' | 'asc';
+  limit: number;
+}
+
+export interface AnalyticalQueryRow {
+  groupKey: string;
+  label: string;
+  accountCode?: string | null;
+  partnerName?: string | null;
+  postingDate?: string | null;
+  documentNumber?: string | null;
+  description?: string | null;
+  debit: number;
+  credit: number;
+  netAmount: number;
+  entryCount: number;
+}
+
+export interface AnalyticalQueryResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  naturalLanguagePrompt?: string | null;
+  executedDsl: AnalyticalQueryDsl;
+  suggestedChartType: 'table' | 'bar';
+  formulaExplanation: string;
+  usedAccounts: string[];
+  rows: AnalyticalQueryRow[];
+  totalDebit: number;
+  totalCredit: number;
+  totalNetAmount: number;
+  totalRows: number;
+  narrativeSummary: string;
+  executedAt: string;
+}
+
+export interface SavedAnalysisItem {
+  id: string;
+  tenantId: string;
+  name: string;
+  description?: string | null;
+  naturalLanguagePrompt: string;
+  queryDsl: AnalyticalQueryDsl;
+  chartType: 'table' | 'bar';
+  isSharedWithTenant: boolean;
+  createdAt: string;
+}
+
+export interface UserTenantAccessItem {
+  tenantId: string;
+  tenantName: string;
+  tenantCode: string;
+  accessLevel: 'ReadOnly' | 'Full';
+  allowedFiscalYear?: number | null;
+}
+
+export interface UserPermissionOverrideItem {
+  permission: string;
+  isGrant: boolean;
+}
+
+export interface AdminUserItem {
+  id: string;
+  email: string;
+  fullName: string;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  roles: string[];
+  permissionOverrides: UserPermissionOverrideItem[];
+  tenantAccesses: UserTenantAccessItem[];
+}
+
+export interface AdminRoleItem {
+  id: string;
+  name: string;
+  description: string;
+  isSystem: boolean;
+  userCount: number;
+  permissions: string[];
+}
+

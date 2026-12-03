@@ -157,8 +157,22 @@ public sealed class LedgerService(
         if (!await tenantScope.CanAccessTenantAsync(tenantId, ct))
             throw DomainException.NotFound("TENANT_NOT_FOUND", "Firma nije pronađena.");
 
+        var allowedYear = await tenantScope.GetAllowedFiscalYearAsync(tenantId, ct);
         var clamped = Math.Clamp(limit, 1, 500);
         var query = db.LedgerEntries.AsNoTracking().Where(e => e.TenantId == tenantId);
+
+        if (allowedYear.HasValue)
+        {
+            var allowedPeriodIds = await db.FiscalPeriods.AsNoTracking()
+                .Where(p => p.TenantId == tenantId && p.Year == allowedYear.Value)
+                .Select(p => p.Id)
+                .ToListAsync(ct);
+
+            if (fiscalPeriodId.HasValue && !allowedPeriodIds.Contains(fiscalPeriodId.Value))
+                throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
+
+            query = query.Where(e => allowedPeriodIds.Contains(e.FiscalPeriodId));
+        }
 
         if (fiscalPeriodId.HasValue)
             query = query.Where(e => e.FiscalPeriodId == fiscalPeriodId.Value);
@@ -209,6 +223,10 @@ public sealed class LedgerService(
             .FirstOrDefaultAsync(p => p.Id == fiscalPeriodId && p.TenantId == tenantId, ct)
             ?? throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
 
+        var allowedYear = await tenantScope.GetAllowedFiscalYearAsync(tenantId, ct);
+        if (allowedYear.HasValue && period.Year != allowedYear.Value)
+            throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
+
         var isReceivables = !string.Equals(side, "Payables", StringComparison.OrdinalIgnoreCase);
         var prefixes = GetPartnerAccountPrefixes(tenant.Jurisdiction, isReceivables);
 
@@ -234,6 +252,14 @@ public sealed class LedgerService(
 
         var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct)
             ?? throw DomainException.NotFound("TENANT_NOT_FOUND", "Firma nije pronađena.");
+
+        var period = await db.FiscalPeriods.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == fiscalPeriodId && p.TenantId == tenantId, ct)
+            ?? throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
+
+        var allowedYear = await tenantScope.GetAllowedFiscalYearAsync(tenantId, ct);
+        if (allowedYear.HasValue && period.Year != allowedYear.Value)
+            throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
 
         var isCustomers = !string.Equals(side, "Suppliers", StringComparison.OrdinalIgnoreCase);
         var prefixes = GetPartnerAccountPrefixes(tenant.Jurisdiction, isCustomers);

@@ -11,4 +11,5 @@ public interface ITenantScopeService
 {
     Task<TenantScope> GetScopeAsync(CancellationToken ct = default);
     Task<bool> CanAccessTenantAsync(Guid tenantId, CancellationToken ct = default);
+    Task<int?> GetAllowedFiscalYearAsync(Guid tenantId, CancellationToken ct = default);
 }

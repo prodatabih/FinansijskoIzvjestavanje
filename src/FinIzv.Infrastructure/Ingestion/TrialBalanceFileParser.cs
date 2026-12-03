@@ -47,36 +47,120 @@ public sealed class TrialBalanceFileParser : ITrialBalanceFileParser
         if (range is null)
             return [];
 
-        var allRows = range.Rows().ToList();
-        if (allRows.Count == 0)
-            return [];
+        var firstRow = range.FirstRow().RowNumber();
+        var lastRow = range.LastRow().RowNumber();
+        var firstCol = range.FirstColumn().ColumnNumber();
+        var lastCol = range.LastColumn().ColumnNumber();
+        var colCount = lastCol - firstCol + 1;
 
-        var colIndices = hasHeaderRow
-            ? ResolveHeaderIndices(allRows[0].Cells().Select(c => c.GetString()).ToList(), map)
-            : DefaultIndices();
+        string ReadCellText(int rowNum, int zeroBasedCol) =>
+            zeroBasedCol >= 0 && zeroBasedCol < colCount
+                ? ws.Cell(rowNum, firstCol + zeroBasedCol).GetFormattedString().Trim()
+                : string.Empty;
 
-        var startIdx = hasHeaderRow ? 1 : 0;
-        var result = new List<ParsedTrialBalanceRow>();
-
-        for (var r = startIdx; r < allRows.Count; r++)
+        decimal ReadCellDecimal(int rowNum, int zeroBasedCol)
         {
-            var cells = allRows[r].Cells().ToList();
-            string GetStr(int idx) => idx >= 0 && idx < cells.Count ? cells[idx].GetFormattedString().Trim() : string.Empty;
-            decimal GetDec(int idx)
-            {
-                if (idx < 0 || idx >= cells.Count) return 0m;
-                var cell = cells[idx];
-                if (cell.DataType == XLDataType.Number)
-                    return Math.Round((decimal)cell.GetDouble(), 2);
-                return ParseDecimal(cell.GetFormattedString(), decimalSeparator);
-            }
-
-            var row = BuildRow(GetStr, GetDec, colIndices);
-            if (row is not null)
-                result.Add(row);
+            if (zeroBasedCol < 0 || zeroBasedCol >= colCount) return 0m;
+            var cell = ws.Cell(rowNum, firstCol + zeroBasedCol);
+            if (cell.DataType == XLDataType.Number)
+                return Math.Round((decimal)cell.GetDouble(), 2);
+            return ParseDecimal(cell.GetFormattedString(), decimalSeparator);
         }
 
-        return result;
+        ColumnIndices colIndices;
+        int dataStartRow;
+
+        if (!hasHeaderRow)
+        {
+            colIndices = DefaultIndices();
+            dataStartRow = firstRow;
+        }
+        else
+        {
+            // Skeniraj prvih 30 redova (ERP izvozi često imaju naslov firme, grad i period iznad tabele)
+            var scanLimit = Math.Min(lastRow, firstRow + 30);
+            int? detectedHeaderRow = null;
+            List<string>? combinedHeaders = null;
+            var isTwoRowHeader = false;
+
+            for (var r = firstRow; r <= scanLimit; r++)
+            {
+                var rowTexts = Enumerable.Range(0, colCount).Select(c => ReadCellText(r, c)).ToList();
+                var hasKontoHeader = rowTexts.Any(t =>
+                {
+                    var n = Normalize(t);
+                    return n == "konto" || n.StartsWith("konto ") || n.Contains("sifra konta") ||
+                           n is "accountcode" or "account_code" or "account" ||
+                           (!string.IsNullOrWhiteSpace(map.AccountCode) && n == Normalize(map.AccountCode));
+                });
+
+                if (!hasKontoHeader)
+                    continue;
+
+                detectedHeaderRow = r;
+
+                // Provjeri da li sljedeći red sadrži podzaglavlja (npr. DUGUJE / POTRAŽUJE / DUG.SALDO / POTR.SALDO)
+                if (r + 1 <= lastRow)
+                {
+                    var nextTexts = Enumerable.Range(0, colCount).Select(c => ReadCellText(r + 1, c)).ToList();
+                    var subHeaderHits = nextTexts.Count(t =>
+                    {
+                        var n = Normalize(t);
+                        return n.Contains("duguje") || n.Contains("potrazuje") || n.Contains("saldo") ||
+                               n is "d" or "p" or "dug" or "potr";
+                    });
+
+                    if (subHeaderHits >= 2)
+                    {
+                        isTwoRowHeader = true;
+                        combinedHeaders = new List<string>(colCount);
+                        var activeGroup = string.Empty;
+                        for (var c = 0; c < colCount; c++)
+                        {
+                            var top = rowTexts[c];
+                            var sub = nextTexts[c];
+                            if (!string.IsNullOrWhiteSpace(top))
+                                activeGroup = top;
+
+                            if (!string.IsNullOrWhiteSpace(sub))
+                                combinedHeaders.Add($"{activeGroup} {sub}".Trim());
+                            else
+                                combinedHeaders.Add(top);
+                        }
+                    }
+                }
+
+                combinedHeaders ??= rowTexts;
+                break;
+            }
+
+            if (detectedHeaderRow is null || combinedHeaders is null)
+            {
+                // Fallback na prvi red radi standardne poruke greške
+                var firstRowHeaders = Enumerable.Range(0, colCount).Select(c => ReadCellText(firstRow, c)).ToList();
+                colIndices = ResolveHeaderIndices(firstRowHeaders, map);
+                dataStartRow = firstRow + 1;
+            }
+            else
+            {
+                colIndices = ResolveHeaderIndices(combinedHeaders, map);
+                dataStartRow = detectedHeaderRow.Value + (isTwoRowHeader ? 2 : 1);
+            }
+        }
+
+        var rawResult = new List<ParsedTrialBalanceRow>();
+        for (var r = dataStartRow; r <= lastRow; r++)
+        {
+            var rowNum = r;
+            var row = BuildRow(
+                idx => ReadCellText(rowNum, idx),
+                idx => ReadCellDecimal(rowNum, idx),
+                colIndices);
+            if (row is not null)
+                rawResult.Add(row);
+        }
+
+        return PostProcessHierarchy(rawResult);
     }
 
     private static IReadOnlyList<ParsedTrialBalanceRow> ParseCsv(
@@ -122,7 +206,7 @@ public sealed class TrialBalanceFileParser : ITrialBalanceFileParser
                 result.Add(row);
         }
 
-        return result;
+        return PostProcessHierarchy(result);
     }
 
     private static IReadOnlyList<ParsedTrialBalanceRow> ParseXml(Stream stream, string decimalSeparator)
@@ -169,7 +253,7 @@ public sealed class TrialBalanceFileParser : ITrialBalanceFileParser
             result.Add(new ParsedTrialBalanceRow(code, name, openD, openP, perD, perP, closeD, closeP));
         }
 
-        return result;
+        return PostProcessHierarchy(result);
     }
 
     private sealed record ColumnIndices(int Code, int Name, int OpenD, int OpenP, int PeriodD, int PeriodP, int CloseD, int CloseP);
@@ -178,33 +262,69 @@ public sealed class TrialBalanceFileParser : ITrialBalanceFileParser
 
     private static ColumnIndices ResolveHeaderIndices(List<string> headers, TrialBalanceColumnMap map)
     {
+        var used = new HashSet<int>();
+
         int Find(string? configured, params string[] aliases)
         {
             var candidates = new List<string>();
             if (!string.IsNullOrWhiteSpace(configured)) candidates.Add(Normalize(configured));
             candidates.AddRange(aliases.Select(Normalize));
 
-            for (var i = 0; i < headers.Count; i++)
+            // 1. Tačno poklapanje po prioritetu aliasa
+            foreach (var cand in candidates)
             {
-                var h = Normalize(headers[i]);
-                if (candidates.Contains(h)) return i;
+                for (var i = 0; i < headers.Count; i++)
+                {
+                    if (used.Contains(i)) continue;
+                    if (Normalize(headers[i]) == cand)
+                    {
+                        used.Add(i);
+                        return i;
+                    }
+                }
             }
-            for (var i = 0; i < headers.Count; i++)
+
+            // 2. Djelimično poklapanje (duži/specifičniji aliasi imaju prednost)
+            foreach (var cand in candidates.Where(c => c.Length >= 4))
             {
-                var h = Normalize(headers[i]);
-                if (candidates.Any(c => c.Length >= 4 && h.Contains(c))) return i;
+                for (var i = 0; i < headers.Count; i++)
+                {
+                    if (used.Contains(i)) continue;
+                    if (Normalize(headers[i]).Contains(cand))
+                    {
+                        used.Add(i);
+                        return i;
+                    }
+                }
             }
+
             return -1;
         }
 
-        var codeIdx = Find(map.AccountCode, "konto", "sifra konta", "accountcode", "account_code", "account");
+        var codeIdx = Find(map.AccountCode, "konto i naziv", "konto", "sifra konta", "accountcode", "account_code", "account");
         var nameIdx = Find(map.AccountName, "naziv konta", "naziv", "opis", "accountname", "account_name");
-        var openD = Find(map.OpenDebit, "pocetno stanje d", "pocetno d", "ps d", "open_d", "opendebit");
-        var openP = Find(map.OpenCredit, "pocetno stanje p", "pocetno p", "ps p", "open_p", "opencredit");
-        var perD = Find(map.PeriodDebit, "promet perioda d", "promet d", "duguje", "period_d", "perioddebit");
-        var perP = Find(map.PeriodCredit, "promet perioda p", "promet p", "potrazuje", "period_p", "periodcredit");
-        var closeD = Find(map.CloseDebit, "zakljucni saldo d", "saldo d", "krajnji saldo d", "close_d", "closedebit");
-        var closeP = Find(map.CloseCredit, "zakljucni saldo p", "saldo p", "krajnji saldo p", "close_p", "closecredit");
+
+        // Kod spojenog zaglavlja "KONTO I NAZIV" u koloni A, naziv konta je u sljedećoj koloni (B)
+        if (codeIdx >= 0 && nameIdx < 0 && Normalize(headers[codeIdx]).Contains("naziv") && codeIdx + 1 < headers.Count)
+        {
+            nameIdx = codeIdx + 1;
+            used.Add(nameIdx);
+        }
+
+        var openD = Find(map.OpenDebit,
+            "pocetno stanje duguje", "pocetno stanje d", "pocetno duguje", "pocetno d", "ps duguje", "ps d", "open_d", "opendebit");
+        var openP = Find(map.OpenCredit,
+            "pocetno stanje potrazuje", "pocetno stanje p", "pocetno potrazuje", "pocetno p", "ps potrazuje", "ps p", "open_p", "opencredit");
+        var perD = Find(map.PeriodDebit,
+            "tekuci promet duguje", "promet perioda duguje", "promet perioda d", "promet duguje", "promet d", "period_d", "perioddebit", "duguje");
+        var perP = Find(map.PeriodCredit,
+            "tekuci promet potrazuje", "promet perioda potrazuje", "promet perioda p", "promet potrazuje", "promet p", "period_p", "periodcredit", "potrazuje");
+        var closeD = Find(map.CloseDebit,
+            "ukupan promet dug.saldo", "ukupan promet dug saldo", "ukupan promet dugovni saldo",
+            "zakljucni saldo d", "krajnji saldo d", "saldo duguje", "saldo d", "close_d", "closedebit");
+        var closeP = Find(map.CloseCredit,
+            "ukupan promet potr.saldo", "ukupan promet potr saldo", "ukupan promet potrazni saldo",
+            "zakljucni saldo p", "krajnji saldo p", "saldo potrazuje", "saldo p", "close_p", "closecredit");
 
         if (codeIdx < 0)
             throw DomainException.Validation("MISSING_ACCOUNT_COLUMN",
@@ -219,9 +339,10 @@ public sealed class TrialBalanceFileParser : ITrialBalanceFileParser
         if (string.IsNullOrWhiteSpace(code))
             return null;
 
-        // Preskoči eventualne zbirne redove na dnu tabele (UKUPNO / TOTAL)
-        var upper = code.ToUpperInvariant();
-        if (upper.StartsWith("UKUPNO") || upper.StartsWith("TOTAL") || upper.StartsWith("ZBIR"))
+        // Preskoči eventualne zbirne redove na dnu tabele (UKUPNO, U K U P N O, TOTAL, ZBIR, SVEGA)
+        var compactUpper = new string(code.Where(c => !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
+        if (compactUpper.StartsWith("UKUPNO") || compactUpper.StartsWith("TOTAL") ||
+            compactUpper.StartsWith("ZBIR") || compactUpper.StartsWith("SVEGA") || compactUpper.StartsWith("SUMA"))
             return null;
 
         var name = idx.Name >= 0 ? getStr(idx.Name) : string.Empty;
@@ -241,6 +362,48 @@ public sealed class TrialBalanceFileParser : ITrialBalanceFileParser
         }
 
         return new ParsedTrialBalanceRow(code, name, openD, openP, perD, perP, closeD, closeP);
+    }
+
+    /// <summary>
+    /// Obrađuje specifičnosti stvarnih ERP bruto bilansa:
+    /// 1) Vraća vodeću nulu kontima klase 0 kada je Excel skinuo vodeću nulu (redovi prije klase "0").
+    /// 2) Uklanja hijerarhijske međuzbirove (klase, grupe i sintetička konta koja imaju analitičku djecu u fajlu)
+    ///    kako bi se izbjeglo dvostruko ili trostruko sabiranje.
+    /// </summary>
+    private static IReadOnlyList<ParsedTrialBalanceRow> PostProcessHierarchy(List<ParsedTrialBalanceRow> rows)
+    {
+        if (rows.Count <= 1)
+            return rows;
+
+        // 1. Vraćanje vodeće nule za klasu 0 (ako postoji red sa šifrom "0" kao zbir klase 0)
+        var classZeroIndex = rows.FindIndex(r => r.AccountCode == "0");
+        if (classZeroIndex > 0)
+        {
+            for (var i = 0; i < classZeroIndex; i++)
+            {
+                var c = rows[i].AccountCode;
+                if (c.Length > 0 && c.All(char.IsDigit) && !c.StartsWith('0'))
+                {
+                    rows[i] = rows[i] with { AccountCode = "0" + c };
+                }
+            }
+        }
+
+        // 2. Filtriranje roditeljskih međuzbirova (zadržavamo isključivo najniži — listni nivo svakog konta)
+        var allCodes = rows.Select(r => r.AccountCode).Distinct(StringComparer.Ordinal).ToList();
+        var parentCodes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var code in allCodes)
+        {
+            if (allCodes.Any(other => other.Length > code.Length && other.StartsWith(code, StringComparison.Ordinal)))
+            {
+                parentCodes.Add(code);
+            }
+        }
+
+        if (parentCodes.Count == 0)
+            return rows;
+
+        return rows.Where(r => !parentCodes.Contains(r.AccountCode)).ToList();
     }
 
     private static List<string> SplitCsvLine(string line, char sep)

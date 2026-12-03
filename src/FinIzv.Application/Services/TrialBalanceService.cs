@@ -210,6 +210,10 @@ public sealed class TrialBalanceService(
             .FirstOrDefaultAsync(p => p.Id == fiscalPeriodId && p.TenantId == tenantId, ct)
             ?? throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
 
+        var allowedYear = await tenantScope.GetAllowedFiscalYearAsync(tenantId, ct);
+        if (allowedYear.HasValue && period.Year != allowedYear.Value)
+            throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
+
         var activeImport = await db.TrialBalanceImports.AsNoTracking()
             .FirstOrDefaultAsync(i => i.TenantId == tenantId && i.FiscalPeriodId == fiscalPeriodId && i.IsActiveVersion, ct);
 
@@ -256,6 +260,10 @@ public sealed class TrialBalanceService(
         var period = await db.FiscalPeriods.AsNoTracking()
             .FirstOrDefaultAsync(p => p.Id == fiscalPeriodId && p.TenantId == tenantId, ct)
             ?? throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
+
+        var allowedYear = await tenantScope.GetAllowedFiscalYearAsync(tenantId, ct);
+        if (allowedYear.HasValue && period.Year != allowedYear.Value)
+            throw DomainException.NotFound("PERIOD_NOT_FOUND", "Fiskalni period nije pronađen.");
 
         var imports = await db.TrialBalanceImports.AsNoTracking()
             .Where(i => i.TenantId == tenantId && i.FiscalPeriodId == fiscalPeriodId)

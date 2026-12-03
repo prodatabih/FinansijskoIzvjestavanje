@@ -96,6 +96,8 @@ builder.Services.AddScoped<AccountingEngineService>();
 builder.Services.AddScoped<AccountingPolicyService>();
 builder.Services.AddScoped<LedgerService>();
 builder.Services.AddScoped<ManagementReportingService>();
+builder.Services.AddScoped<AnalyticsService>();
+builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddSingleton<ITrialBalanceFileParser, TrialBalanceFileParser>();
 builder.Services.AddSingleton<IStatementExporter, StatementExporter>();
 builder.Services.AddSingleton<IDocumentTextExtractor, DocumentTextExtractor>();
@@ -127,6 +129,31 @@ if (builder.Configuration.GetValue("Database:AutoSeed", true))
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<AppRole>>();
     await DbSeeder.SeedAsync(db, userManager, roleManager, app.Environment.IsDevelopment());
+}
+
+var forwardedOptions = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor |
+                       Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+};
+forwardedOptions.KnownIPNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
+
+if (app.Environment.IsDevelopment())
+{
+    // U Preview iframe-u preko HTTPS proxy-ja pregledač zahtijeva SameSite=None; Secure za kolačić sesije.
+    app.UseCookiePolicy(new CookiePolicyOptions
+    {
+        OnAppendCookie = ctx =>
+        {
+            if (ctx.Context.Request.IsHttps && ctx.CookieOptions.SameSite == SameSiteMode.Lax)
+            {
+                ctx.CookieOptions.SameSite = SameSiteMode.None;
+                ctx.CookieOptions.Secure = true;
+            }
+        }
+    });
 }
 
 app.UseMiddleware<CorrelationIdMiddleware>();

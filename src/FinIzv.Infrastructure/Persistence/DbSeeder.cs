@@ -160,6 +160,7 @@ public static class DbSeeder
             ALTER TABLE accounting_policies ENABLE ROW LEVEL SECURITY;
             ALTER TABLE ledger_entries ENABLE ROW LEVEL SECURITY;
             ALTER TABLE financial_notes ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE saved_analyses ENABLE ROW LEVEL SECURITY;
 
             DO $$
             DECLARE
@@ -176,7 +177,7 @@ public static class DbSeeder
                         );
                 END IF;
 
-                FOREACH tbl IN ARRAY ARRAY['fiscal_periods', 'trial_balance_imports', 'trial_balance_lines', 'report_snapshots', 'accounting_policies', 'ledger_entries', 'financial_notes']
+                FOREACH tbl IN ARRAY ARRAY['fiscal_periods', 'trial_balance_imports', 'trial_balance_lines', 'report_snapshots', 'accounting_policies', 'ledger_entries', 'financial_notes', 'saved_analyses']
                 LOOP
                     IF NOT EXISTS (
                         SELECT 1 FROM pg_policies

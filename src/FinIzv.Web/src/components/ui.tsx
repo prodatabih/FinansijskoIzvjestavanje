@@ -327,27 +327,29 @@ export function Modal({
   children: React.ReactNode;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
-    // Fokus ide na prvo polje unutar dijaloga (SKILL.md 2.6)
+  // Fokus ide na prvo polje isključivo prilikom otvaranja dijaloga (SKILL.md 2.6)
+  useEffect(() => {
+    if (!open) return;
     const timer = window.setTimeout(() => {
       const focusable = bodyRef.current?.querySelector<HTMLElement>(
         'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])'
       );
       focusable?.focus();
     }, 0);
-
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.clearTimeout(timer);
-    };
-  }, [open, onClose]);
+    return () => window.clearTimeout(timer);
+  }, [open]);
 
   if (!open) return null;
 

@@ -5,6 +5,7 @@ import {
   ApiError,
   apiFetch,
   CurrentUser,
+  fileToBase64,
   FiscalPeriodItem,
   ImportTemplateItem,
   TenantItem,
@@ -94,22 +95,22 @@ export function TrialBalancePage({ user }: { user: CurrentUser }) {
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
-      const form = new FormData();
-      form.append('tenantId', tenantId);
-      form.append('fiscalPeriodId', periodId);
-      form.append('importMode', importMode);
-      if (templateId) form.append('templateId', templateId);
-      form.append('file', file);
-
-      return apiFetch<TrialBalanceImportSummary>('/api/v1/trial-balance/upload', {
+      const fileContentBase64 = await fileToBase64(file);
+      return apiFetch<TrialBalanceImportSummary>('/api/v1/trial-balance/upload-base64', {
         method: 'POST',
-        body: form,
+        body: JSON.stringify({
+          tenantId,
+          fiscalPeriodId: periodId,
+          fileName: file.name,
+          fileContentBase64,
+          templateId: templateId || null,
+          importMode,
+        }),
       });
     },
     onSuccess: (summary) => {
       qc.invalidateQueries({ queryKey: ['trial-balance', tenantId, periodId] });
       qc.invalidateQueries({ queryKey: ['unmapped', tenantId, periodId] });
-      if (fileInputRef.current) fileInputRef.current.value = '';
 
       if (summary.validationStatus === 'Invalid') {
         setNotice({
@@ -130,6 +131,9 @@ export function TrialBalancePage({ user }: { user: CurrentUser }) {
     },
     onError: (err) => {
       setNotice({ tone: 'bad', text: err instanceof ApiError ? err.message : 'Uvoz fajla nije uspio.' });
+    },
+    onSettled: () => {
+      if (fileInputRef.current) fileInputRef.current.value = '';
     },
   });
 
