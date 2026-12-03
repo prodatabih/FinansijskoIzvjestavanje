@@ -20,10 +20,17 @@
     </PackageReference>
   </ItemGroup>
 
-  <!-- Automatski build React frontenda pri prvom Build-u u Visual Studio 2022 (ako wwwroot/index.html ne postoji) -->
+  <!-- Automatski inkrementalni build React frontenda u Visual Studio 2022 (pokreće se na prvi build ili kad se izmijene fajlovi u FinIzv.Web) -->
+  <ItemGroup>
+    <FrontendBuildInputs Include="$(WebDir)\src\**\*" />
+    <FrontendBuildInputs Include="$(WebDir)\index.html;$(WebDir)\package.json;$(WebDir)\vite.config.ts" />
+  </ItemGroup>
+
   <Target Name="BuildFrontendForVisualStudio" BeforeTargets="Build"
-          Condition="'$(SkipFrontendBuild)' != 'true' And Exists('$(WebDir)\package.json') And (!Exists('$(MSBuildProjectDirectory)\wwwroot\index.html') Or '$(ForceFrontendBuild)' == 'true')">
-    <Message Importance="high" Text="FinIzv.Web: Instalacija npm paketa (prvi build)..." Condition="!Exists('$(WebDir)\node_modules')" />
+          Inputs="@(FrontendBuildInputs)"
+          Outputs="$(MSBuildProjectDirectory)\wwwroot\index.html"
+          Condition="'$(SkipFrontendBuild)' != 'true' And Exists('$(WebDir)\package.json')">
+    <Message Importance="high" Text="FinIzv.Web: Instalacija npm paketa..." Condition="!Exists('$(WebDir)\node_modules')" />
     <Exec Command="npm ci" WorkingDirectory="$(WebDir)" Condition="!Exists('$(WebDir)\node_modules')" />
     <Message Importance="high" Text="FinIzv.Web: Build React frontenda u wwwroot..." />
     <Exec Command="npm run build" WorkingDirectory="$(WebDir)" />

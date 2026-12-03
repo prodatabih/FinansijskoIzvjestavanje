@@ -84,10 +84,15 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   }
 
   if (response.status === 204) {
-    return undefined as T;
+    return null as T;
   }
 
-  return (await response.json()) as T;
+  const text = await response.text();
+  if (!text.trim()) {
+    return null as T;
+  }
+
+  return JSON.parse(text) as T;
 }
 
 /** Pravilo ponavljanja (SKILL.md 5): 4xx se ne ponavljaju, mreža i 5xx dobijaju 2 pokušaja */
