@@ -8,6 +8,18 @@ namespace FinIzv.Application.Engine;
 /// </summary>
 public static class AccountPatternMatcher
 {
+    /// <summary>
+    /// Vraća false za vanbilansnu evidenciju (klasa 8) i interni obračun troškova i učinaka (klasa 9),
+    /// koji prema MRS/MSFI i FIA/APIF pravilnicima ne ulaze u zakonski Bilans stanja ni Bilans uspjeha.
+    /// </summary>
+    public static bool IsStatutoryFinancialAccount(string accountCode)
+    {
+        var clean = accountCode?.Trim() ?? string.Empty;
+        if (clean.Length == 0)
+            return false;
+        return clean[0] is not ('8' or '9');
+    }
+
     public static AccountMapping? Match(
         string accountCode,
         IReadOnlyList<AccountMapping> approvedMappings,

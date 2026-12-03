@@ -19,10 +19,12 @@ import {
   Card,
   CardHeader,
   Checkbox,
+  ConfirmDialog,
   EmptyState,
   ErrorNotice,
   Field,
   Input,
+  Modal,
   Notice,
   Select,
   Spinner,
@@ -45,6 +47,23 @@ export function TrialBalancePage({ user }: { user: CurrentUser }) {
   const [accountPrefix, setAccountPrefix] = useState('');
   const [includeZero, setIncludeZero] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'good' | 'warn' | 'bad'; text: string } | null>(null);
+
+  // ERP šabloni kolona
+  const [tplModalOpen, setTplModalOpen] = useState(false);
+  const [tplName, setTplName] = useState('');
+  const [tplErp, setTplErp] = useState('');
+  const [tplDelimiter, setTplDelimiter] = useState(';');
+  const [tplDecimalSep, setTplDecimalSep] = useState(',');
+  const [tplColCode, setTplColCode] = useState('Konto');
+  const [tplColName, setTplColName] = useState('Naziv konta');
+  const [tplColOpenD, setTplColOpenD] = useState('Početno stanje D');
+  const [tplColOpenP, setTplColOpenP] = useState('Početno stanje P');
+  const [tplColPerD, setTplColPerD] = useState('Promet perioda D');
+  const [tplColPerP, setTplColPerP] = useState('Promet perioda P');
+  const [tplColCloseD, setTplColCloseD] = useState('Zaključni saldo D');
+  const [tplColCloseP, setTplColCloseP] = useState('Zaključni saldo P');
+  const [tplError, setTplError] = useState<string | null>(null);
+  const [deleteTplTarget, setDeleteTplTarget] = useState<ImportTemplateItem | null>(null);
 
   const tenantsQuery = useQuery({
     queryKey: ['tenants-selector'],
@@ -77,6 +96,50 @@ export function TrialBalancePage({ user }: { user: CurrentUser }) {
     queryKey: ['import-templates', tenantId],
     enabled: Boolean(tenantId),
     queryFn: () => apiFetch<ImportTemplateItem[]>(`/api/v1/import-templates?tenantId=${tenantId}`),
+  });
+
+  const createTplMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<ImportTemplateItem>('/api/v1/import-templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenantId: tenantId || null,
+          name: tplName.trim(),
+          erpName: tplErp.trim(),
+          sourceType: 'TrialBalance',
+          columnMap: {
+            accountCode: tplColCode.trim() || 'Konto',
+            accountName: tplColName.trim() || 'Naziv konta',
+            openDebit: tplColOpenD.trim() || 'Početno stanje D',
+            openCredit: tplColOpenP.trim() || 'Početno stanje P',
+            periodDebit: tplColPerD.trim() || 'Promet perioda D',
+            periodCredit: tplColPerP.trim() || 'Promet perioda P',
+            closeDebit: tplColCloseD.trim() || 'Zaključni saldo D',
+            closeCredit: tplColCloseP.trim() || 'Zaključni saldo P',
+          },
+          delimiter: tplDelimiter,
+          hasHeaderRow: true,
+          decimalSeparator: tplDecimalSep,
+        }),
+      }),
+    onSuccess: (created) => {
+      qc.invalidateQueries({ queryKey: ['import-templates', tenantId] });
+      setTemplateId(created.id);
+      setTplName('');
+      setTplErp('');
+      setTplError(null);
+      setNotice({ tone: 'good', text: `✓ ERP šablon „${created.name}“ je sačuvan.` });
+    },
+    onError: (err) => setTplError(err instanceof ApiError ? err.message : 'Snimanje šablona nije uspjelo.'),
+  });
+
+  const deleteTplMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/import-templates/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      if (deleteTplTarget && templateId === deleteTplTarget.id) setTemplateId('');
+      setDeleteTplTarget(null);
+      qc.invalidateQueries({ queryKey: ['import-templates', tenantId] });
+    },
   });
 
   const tbQuery = useQuery({
@@ -161,6 +224,13 @@ export function TrialBalancePage({ user }: { user: CurrentUser }) {
         <CardHeader
           title="Izbor perioda i uvoz fajla"
           description="Podržava kumulativni i mjesečni (periodični) bruto bilans sa ERP šablonom kolona."
+          actions={
+            canWrite ? (
+              <Button variant="secondary" onClick={() => { setTplError(null); setTplModalOpen(true); }}>
+                ERP šabloni kolona
+              </Button>
+            ) : undefined
+          }
         />
         <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Firma" htmlFor="tb-tenant">
@@ -357,6 +427,127 @@ export function TrialBalancePage({ user }: { user: CurrentUser }) {
           </Table>
         )}
       </Card>
+
+      {/* Modal: Upravljanje ERP šablonima kolona */}
+      <Modal
+        open={tplModalOpen}
+        wide
+        title="ERP šabloni kolona za uvoz"
+        description="Definišite nazive kolona jednom po ERP sistemu klijenta i koristite ih pri svakom narednom uvozu."
+        onClose={() => setTplModalOpen(false)}
+        footer={
+          <Button variant="secondary" onClick={() => setTplModalOpen(false)}>
+            Zatvori
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {tplError && <Notice tone="bad">{tplError}</Notice>}
+
+          {(templatesQuery.data?.length ?? 0) > 0 && (
+            <Table>
+              <thead>
+                <Tr>
+                  <Th>Naziv šablona</Th>
+                  <Th>ERP</Th>
+                  <Th>Opseg</Th>
+                  <Th numeric>Akcija</Th>
+                </Tr>
+              </thead>
+              <tbody>
+                {(templatesQuery.data ?? []).map((tpl) => (
+                  <Tr key={tpl.id}>
+                    <Td className="font-medium">{tpl.name}</Td>
+                    <Td>{tpl.erpName}</Td>
+                    <Td>
+                      <Badge tone={tpl.tenantId ? 'accent' : 'neutral'}>
+                        {tpl.tenantId ? 'Klijent' : 'Sistemski'}
+                      </Badge>
+                    </Td>
+                    <Td numeric>
+                      {tpl.tenantId ? (
+                        <Button variant="ghost" onClick={() => setDeleteTplTarget(tpl)}>
+                          Obriši
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-ink-faint">—</span>
+                      )}
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+
+          <div className="border-t border-rule pt-3">
+            <div className="mb-3 text-sm font-semibold text-ink">Novi ERP šablon za odabranu firmu</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Naziv šablona" required>
+                <Input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="npr. Pantheon bruto bilans" />
+              </Field>
+              <Field label="Naziv ERP sistema" required>
+                <Input value={tplErp} onChange={(e) => setTplErp(e.target.value)} placeholder="npr. Pantheon / SAP / 5D" />
+              </Field>
+              <Field label="Kolona: Šifra konta">
+                <Input value={tplColCode} onChange={(e) => setTplColCode(e.target.value)} />
+              </Field>
+              <Field label="Kolona: Naziv konta">
+                <Input value={tplColName} onChange={(e) => setTplColName(e.target.value)} />
+              </Field>
+              <Field label="Kolona: Početno stanje D">
+                <Input value={tplColOpenD} onChange={(e) => setTplColOpenD(e.target.value)} />
+              </Field>
+              <Field label="Kolona: Početno stanje P">
+                <Input value={tplColOpenP} onChange={(e) => setTplColOpenP(e.target.value)} />
+              </Field>
+              <Field label="Kolona: Promet perioda D">
+                <Input value={tplColPerD} onChange={(e) => setTplColPerD(e.target.value)} />
+              </Field>
+              <Field label="Kolona: Promet perioda P">
+                <Input value={tplColPerP} onChange={(e) => setTplColPerP(e.target.value)} />
+              </Field>
+              <Field label="Kolona: Zaključni saldo D">
+                <Input value={tplColCloseD} onChange={(e) => setTplColCloseD(e.target.value)} />
+              </Field>
+              <Field label="Kolona: Zaključni saldo P">
+                <Input value={tplColCloseP} onChange={(e) => setTplColCloseP(e.target.value)} />
+              </Field>
+              <Field label="CSV separator">
+                <Select value={tplDelimiter} onChange={(e) => setTplDelimiter(e.target.value)}>
+                  <option value=";">Tačka-zarez (;)</option>
+                  <option value=",">Zarez (,)</option>
+                  <option value="\t">Tab</option>
+                </Select>
+              </Field>
+              <Field label="Decimalni separator">
+                <Select value={tplDecimalSep} onChange={(e) => setTplDecimalSep(e.target.value)}>
+                  <option value=",">Zarez (1.234,56)</option>
+                  <option value=".">Tačka (1234.56)</option>
+                </Select>
+              </Field>
+            </div>
+            <div className="mt-3 flex justify-end">
+              <Button
+                variant="primary"
+                disabled={createTplMutation.isPending || tplName.trim().length < 2 || tplErp.trim().length < 2}
+                onClick={() => createTplMutation.mutate()}
+              >
+                {createTplMutation.isPending ? 'Snimam…' : 'Sačuvaj šablon'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTplTarget)}
+        title="Obriši ERP šablon"
+        message={deleteTplTarget ? `Da li ste sigurni da želite obrisati šablon „${deleteTplTarget.name}“?` : ''}
+        confirmLabel="Obriši šablon"
+        busy={deleteTplMutation.isPending}
+        onCancel={() => setDeleteTplTarget(null)}
+        onConfirm={() => { if (deleteTplTarget) deleteTplMutation.mutate(deleteTplTarget.id); }}
+      />
     </>
   );
 }

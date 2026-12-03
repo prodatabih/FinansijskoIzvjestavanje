@@ -167,7 +167,9 @@ public sealed class AccountingPipelineIntegrationTests : IAsyncLifetime
             0220;Oprema;0;0;60.000,00;0;60.000,00;0
             2050;Transakcijski račun;0;0;55.000,00;0;55.000,00;0
             2110;Kupci u zemlji;0;0;35.000,00;0;35.000,00;0
-            9999;Specifično neraspoređeno sredstvo;0;0;5.000,00;0;5.000,00;0
+            7500;Specifično neraspoređeno sredstvo;0;0;5.000,00;0;5.000,00;0
+            8800;Vanbilansna aktiva (date garancije);0;0;10.000,00;0;10.000,00;0
+            8900;Vanbilansna pasiva (date garancije);0;0;0;10.000,00;0;10.000,00
             3020;Osnovni kapital;0;0;0;50.000,00;0;50.000,00
             3410;Neraspoređena dobit;0;0;0;20.000,00;0;20.000,00
             4320;Dobavljači u zemlji;0;0;0;40.000,00;0;40.000,00
@@ -175,9 +177,10 @@ public sealed class AccountingPipelineIntegrationTests : IAsyncLifetime
             5010;Nabavna vrijednost robe;0;0;70.000,00;0;70.000,00;0
             7210;Porez na dobit;0;0;5.000,00;0;5.000,00;0
             """;
-        // Provjera zbira: CloseD = 60+55+35+5+70+5 = 230.000; CloseP = 50+20+40+120 = 230.000 (uravnoteženo!)
+        // Provjera zbira: CloseD = 60+55+35+5+10+70+5 = 240.000; CloseP = 10+50+20+40+120 = 240.000 (uravnoteženo!)
+        // Vanbilansna klasa 8 (8800/8900) je isključena iz blokade mapiranja za zakonski BS/BU.
         // Neto dobit BU = 120.000 - 70.000 - 5.000 = 45.000
-        // Aktiva (nakon mapiranja 9999) = 60+55+35+5 = 155.000; Pasiva = 50+20+45 (kapital) + 40 (dobavljači) = 155.000!
+        // Aktiva (nakon mapiranja 7500) = 60+55+35+5 = 155.000; Pasiva = 50+20+45 (kapital) + 40 (dobavljači) = 155.000!
         var imp2025 = await UploadCsvAsync(_fbihTenantId, p2025.Id, "bruto_2025.csv", csv2025);
         Assert.True(imp2025.IsBalanced);
 
@@ -191,7 +194,7 @@ public sealed class AccountingPipelineIntegrationTests : IAsyncLifetime
         Assert.Equal(45_000m, bu.Lines.First(l => l.AopCode == "218").CurrentAmount); // Neto dobitak
         Assert.Equal(20_000m, bu.Lines.First(l => l.AopCode == "218").CompareAmount);
 
-        // 5. Kreiraj nacrt Bilansa stanja dok konto 9999 još nije mapiran -> finalizacija MORA biti blokirana (412)!
+        // 5. Kreiraj nacrt Bilansa stanja dok konto 7500 još nije mapiran -> finalizacija MORA biti blokirana (412)!
         var draft = await PostAsync<ReportSnapshotDto>("/api/v1/reports/snapshots",
             new GenerateSnapshotRequest(_fbihTenantId, p2025.Id, StatementType.BalanceSheet, p2024.Id));
         Assert.Equal(1, draft.UnmappedAccountsCount);
@@ -200,13 +203,13 @@ public sealed class AccountingPipelineIntegrationTests : IAsyncLifetime
         var blockedResp = await _client.PostAsync($"/api/v1/reports/snapshots/{draft.Id}/finalize", null);
         Assert.Equal(HttpStatusCode.PreconditionFailed, blockedResp.StatusCode);
 
-        // 6. Mapiraj konto 9999 na FBiH BS AOP 014 (Aktivna vremenska razgraničenja)
+        // 6. Mapiraj konto 7500 na FBiH BS AOP 014 (Aktivna vremenska razgraničenja)
         var schemas = await GetAsync<List<ReportSchemaSummaryDto>>("/api/v1/mappings/schemas?jurisdiction=FBiH&statementType=BalanceSheet");
         var bsSchema = await GetAsync<ReportSchemaDetailDto>($"/api/v1/mappings/schemas/{schemas[0].Id}");
         var aop014 = bsSchema.Lines.First(l => l.AopCode == "014");
 
         await PostAsync<AccountMappingDto>("/api/v1/mappings",
-            new UpsertAccountMappingRequest(_fbihTenantId, bsSchema.Schema.Id, aop014.Id, "9999", true));
+            new UpsertAccountMappingRequest(_fbihTenantId, bsSchema.Schema.Id, aop014.Id, "7500", true));
 
         // 7. Provjeri da je Bilans stanja sada u potpunoj ravnoteži (Aktiva = Pasiva = 155.000) i finalizuj!
         var bs = await GetAsync<FinancialStatementResult>(

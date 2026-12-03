@@ -22,7 +22,7 @@ public static class DbSeeder
         bool isDevelopment,
         CancellationToken ct = default)
     {
-        await db.Database.EnsureCreatedAsync(ct);
+        await MigrateDatabaseAsync(db, ct);
 
         await EnsurePostgresRlsPoliciesAsync(db, ct);
         await AopSchemaSeeder.SeedAsync(db, ct);
@@ -138,6 +138,37 @@ public static class DbSeeder
             if (created.Succeeded)
                 await userManager.AddToRoleAsync(admin, AdminRoleName);
         }
+    }
+
+    private static async Task MigrateDatabaseAsync(AppDbContext db, CancellationToken ct)
+    {
+        if (!db.Database.IsNpgsql())
+        {
+            await db.Database.EnsureCreatedAsync(ct);
+            return;
+        }
+
+        // Siguran prelazak ako je razvojna baza ranije kreirana preko EnsureCreated bez __EFMigrationsHistory
+        const string baselineSql = """
+            DO $$
+            BEGIN
+                IF to_regclass('public.tenants') IS NOT NULL
+                   AND to_regclass('public."__EFMigrationsHistory"') IS NULL THEN
+                    CREATE TABLE "__EFMigrationsHistory" (
+                        "MigrationId" character varying(150) NOT NULL,
+                        "ProductVersion" character varying(32) NOT NULL,
+                        CONSTRAINT "PK___EFMigrationsHistory" PRIMARY KEY ("MigrationId")
+                    );
+                    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+                    VALUES ('20261203124551_InitialCreate', '10.0.15')
+                    ON CONFLICT DO NOTHING;
+                END IF;
+            END
+            $$;
+            """;
+
+        await db.Database.ExecuteSqlRawAsync(baselineSql, ct);
+        await db.Database.MigrateAsync(ct);
     }
 
     /// <summary>

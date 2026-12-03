@@ -1,0 +1,60 @@
+name: CI — Finansijsko izvještavanje
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: finizv
+          POSTGRES_USER: finizv_admin
+          POSTGRES_PASSWORD: finizv_dev_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U finizv_admin -d finizv"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Preuzmi repozitorij
+        uses: actions/checkout@v4
+
+      - name: Podesi Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/FinIzv.Web/package-lock.json
+
+      - name: Provjera dizajnerskih pravila (bez sirovih boja i nativnog input type=date)
+        run: |
+          if grep -rnE 'text-white|bg-white|bg-gray-|text-gray-|bg-red-|text-red-|#[0-9a-fA-F]{3,6}|type="date"' src/FinIzv.Web/src/components src/FinIzv.Web/src/pages | grep -v 'Nikada ne koristi nativni'; then
+            echo "Pronađene zabranjene sirove boje ili nativni date input!"
+            exit 1
+          fi
+
+      - name: Instalacija i produkcijski build frontenda (tsc + Vite)
+        working-directory: src/FinIzv.Web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Podesi .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore, Build i svi testovi (Unit + PostgreSQL Integracioni + MCP Paritet)
+        run: |
+          dotnet restore FinIzv.slnx
+          dotnet test FinIzv.slnx --configuration Release --verbosity normal

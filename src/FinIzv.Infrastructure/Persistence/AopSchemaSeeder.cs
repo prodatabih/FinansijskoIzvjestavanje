@@ -38,8 +38,49 @@ public static class AopSchemaSeeder
         IReadOnlyList<LineSpec> specs,
         CancellationToken ct)
     {
-        if (await db.ReportSchemas.AnyAsync(s => s.Code == code, ct))
+        var existingSchema = await db.ReportSchemas
+            .Include(s => s.Lines)
+            .FirstOrDefaultAsync(s => s.Code == code, ct);
+
+        if (existingSchema is not null)
+        {
+            var existingPatterns = await db.AccountMappings
+                .Where(m => m.SchemaId == existingSchema.Id && m.TenantId == null)
+                .Select(m => m.AccountPattern)
+                .ToHashSetAsync(StringComparer.OrdinalIgnoreCase, ct);
+
+            var lineByAop = existingSchema.Lines.ToDictionary(l => l.AopCode, StringComparer.OrdinalIgnoreCase);
+            var addedAny = false;
+
+            foreach (var spec in specs)
+            {
+                if (!lineByAop.TryGetValue(spec.Aop, out var line))
+                    continue;
+
+                foreach (var pat in spec.Patterns)
+                {
+                    if (!existingPatterns.Contains(pat))
+                    {
+                        db.AccountMappings.Add(new AccountMapping
+                        {
+                            TenantId = null,
+                            SchemaId = existingSchema.Id,
+                            SchemaLineId = line.Id,
+                            AccountPattern = pat,
+                            Status = AccountMappingStatus.Approved,
+                            ApprovedAt = DateTimeOffset.UtcNow
+                        });
+                        existingPatterns.Add(pat);
+                        addedAny = true;
+                    }
+                }
+            }
+
+            if (addedAny)
+                await db.SaveChangesAsync(ct);
+
             return;
+        }
 
         var schema = new ReportSchema
         {
@@ -99,7 +140,7 @@ public static class AopSchemaSeeder
             [
                 // AKTIVA
                 new("001", "A. STALNA SREDSTVA", "AKTIVA", 0, SchemaLineType.Subtotal, SignConvention.NetDebitMinusCredit, "SUM(002..007)", []),
-                new("002", "Nematerijalna sredstva", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["01*"]),
+                new("002", "Nematerijalna sredstva i upisani neuplaćeni kapital", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["00*", "01*"]),
                 new("003", "Nekretnine, postrojenja i oprema", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["02*"]),
                 new("004", "Investicijske nekretnine i biološka sredstva", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["03*", "04*", "05*"]),
                 new("005", "Dugoročni finansijski plasmani", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["06*"]),
@@ -107,7 +148,7 @@ public static class AopSchemaSeeder
                 new("007", "Odložena porezna sredstva i ostala stalna sredstva", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["09*"]),
 
                 new("008", "B. TEKUĆA SREDSTVA", "AKTIVA", 0, SchemaLineType.Subtotal, SignConvention.NetDebitMinusCredit, "SUM(009..014)", []),
-                new("009", "Zalihe materijala, proizvodnje i robe", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["10*", "11*", "12*", "13*", "14*", "15*"]),
+                new("009", "Zalihe materijala, proizvodnje, robe i sredstva za prodaju", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["10*", "11*", "12*", "13*", "14*", "15*", "16*", "17*", "18*", "19*"]),
                 new("010", "Gotovina i gotovinski ekvivalenti", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["20*"]),
                 new("011", "Kratkoročna potraživanja od kupaca", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["21*"]),
                 new("012", "Ostala kratkoročna potraživanja i PDV potraživanja", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["22*", "27*"]),
@@ -186,17 +227,17 @@ public static class AopSchemaSeeder
             [
                 // AKTIVA (RS kontni okvir: kupci 20*, gotovina 24*)
                 new("001", "A. STALNA IMOVINA", "AKTIVA", 0, SchemaLineType.Subtotal, SignConvention.NetDebitMinusCredit, "SUM(002..006)", []),
-                new("002", "Nematerijalna ulaganja", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["01*"]),
+                new("002", "Nematerijalna ulaganja i upisani neuplaćeni kapital", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["00*", "01*"]),
                 new("003", "Nekretnine, postrojenja, oprema i biološka sredstva", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["02*", "03*"]),
                 new("004", "Dugoročni finansijski plasmani", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["04*", "05*"]),
                 new("005", "Dugoročna potraživanja", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["06*", "07*", "08*"]),
                 new("006", "Odložena poreska sredstva", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["09*"]),
 
                 new("007", "B. TEKUĆA (OBRTNA) IMOVINA", "AKTIVA", 0, SchemaLineType.Subtotal, SignConvention.NetDebitMinusCredit, "SUM(008..013)", []),
-                new("008", "Zalihe materijala, proizvodnje i robe", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["10*", "11*", "12*", "13*", "14*", "15*"]),
+                new("008", "Zalihe materijala, proizvodnje, robe i sredstva za prodaju", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["10*", "11*", "12*", "13*", "14*", "15*", "16*", "17*", "18*", "19*"]),
                 new("009", "Potraživanja po osnovu prodaje (kupci)", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["20*"]),
                 new("010", "Ostala kratkoročna potraživanja i PDV", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["21*", "22*", "27*"]),
-                new("011", "Kratkoročni finansijski plasmani", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["23*"]),
+                new("011", "Kratkoročni finansijski plasmani i hartije od vrijednosti", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["23*", "25*", "26*"]),
                 new("012", "Gotovina i gotovinski ekvivalenti", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["24*"]),
                 new("013", "Aktivna vremenska razgraničenja", "AKTIVA", 1, SchemaLineType.Detail, SignConvention.NetDebitMinusCredit, null, ["28*", "29*"]),
 

@@ -1,0 +1,11 @@
+.git
+.github
+**/bin
+**/obj
+**/node_modules
+src/FinIzv.Api/wwwroot
+tests
+docs
+*.md
+*.xlsx
+*.csv

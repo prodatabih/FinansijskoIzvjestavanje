@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: finizv_postgres_prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-finizv}
+      POSTGRES_USER: ${POSTGRES_USER:-finizv_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Postavite POSTGRES_PASSWORD u .env fajlu}
+    volumes:
+      - finizv_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-finizv_admin} -d ${POSTGRES_DB:-finizv}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: finizv_app_prod
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-finizv};Username=${POSTGRES_USER:-finizv_admin};Password=${POSTGRES_PASSWORD}"
+      Database__AutoSeed: "true"
+      # Konfigurabilan AI provajder: Mock | OpenAI | Anthropic | Gemini
+      Ai__Provider: "${AI_PROVIDER:-Mock}"
+      Ai__ApiKey: "${AI_API_KEY:-}"
+      Ai__Model: "${AI_MODEL:-}"
+      Ai__BaseUrl: "${AI_BASE_URL:-}"
+    volumes:
+      - finizv_dataprotection:/home/app/.aspnet/DataProtection-Keys
+
+volumes:
+  finizv_pg_data:
+  finizv_dataprotection:

@@ -92,4 +92,19 @@ public sealed class TrialBalanceParserUnitTests
         Assert.Equal(16500m, rows.Sum(r => r.CloseDebit));
         Assert.Equal(16500m, rows.Sum(r => r.CloseCredit));
     }
+
+    [Theory]
+    [InlineData("013001", true)]
+    [InlineData("20101", true)]
+    [InlineData("4320", true)]
+    [InlineData("6010", true)]
+    [InlineData("7210", true)]
+    [InlineData("8800", false)]
+    [InlineData("8900", false)]
+    [InlineData("980200", false)]
+    [InlineData("986999", false)]
+    public void IsStatutoryFinancialAccount_ExcludesOffBalanceClass8AndInternalClass9(string code, bool expected)
+    {
+        Assert.Equal(expected, FinIzv.Application.Engine.AccountPatternMatcher.IsStatutoryFinancialAccount(code));
+    }
 }

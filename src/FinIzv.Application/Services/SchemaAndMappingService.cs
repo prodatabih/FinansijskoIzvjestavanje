@@ -172,6 +172,9 @@ public sealed class SchemaAndMappingService(
         var unmapped = new List<UnmappedAccountDto>();
         foreach (var line in nonZeroLines)
         {
+            if (!AccountPatternMatcher.IsStatutoryFinancialAccount(line.AccountCode))
+                continue;
+
             var match = AccountPatternMatcher.Match(line.AccountCode, approvedMappings, tenantId);
             if (match is null)
             {
