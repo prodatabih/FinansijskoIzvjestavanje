@@ -170,9 +170,9 @@ Svaka podfaza uključuje: EF Core migraciju (sa RLS politikama za sve nove multi
 
 ---
 
-## 6. Otvorena pitanja za usaglašavanje prije početka izrade
+## 6. Usaglašene odluke prije realizacije
 
-1. **Izvor mjesečnih podataka (Glavna knjiga vs. Mjesečni bruto bilansi):** Da li će se u praksi uvoziti jedna godišnja glavna knjiga (pa aplikacija po `Datum knjiženja` sama razbija mjesece Jan–Dec), zasebni mjesečni bruto bilansi, ili treba podržati oba izvora (GL primarno, mjesečni bruto bilansi kao fallback)?
-2. **Kolone dimenzija u ERP izvozu:** Da li tvoj ERP u izvozu glavne knjige već ima kolone za mjesto troška / profitni centar / projekat (i kako se tačno zovu), ili će se dimenzije koristiti tek za klijente koji ih imaju?
-3. **Granularnost i način unosa budžeta:** Da li budžet treba unositi po **pozicijama Upravljačkog P&L-a** (npr. Prihodi, Plate, Marketing), po **sintetičkim kontima** (npr. `520`, `535`, `601`), ili omogućiti oba načina? Da li je unos po mjesecima (12 kolona) uz opciju godišnjeg iznosa sa automatskom raspodjelom?
-4. **Prioritet isporuke:** Da li da krenemo redom (**5A → 5B → 5C → 5D**) ili želiš da neku cjelinu (npr. Budžet/Forecast ili Profitne centre) podignemo na prvo mjesto?
+1. **Izvor mjesečnih podataka (YoY / YTD / MoM / LTM):** Podržavaju se **oba izvora** — glavna knjiga (`LedgerEntry`) po `Datum knjiženja` kao primarni izvor za mjesečno razbijanje (Jan–Dec), uz automatski fallback na mjesečne bruto bilanse ako glavna knjiga nije uvezena za taj period.
+2. **Granularnost i unos Budžeta:** Podržavaju se **oba nivoa** — sintetička konta (3–4 cifre) i/ili upravljačke P&L grupe — sa 12 mjesečnih kolona (Jan–Dec) i opcijom unosa godišnjeg iznosa sa automatskom raspodjelom (ravnomjerno ili po sezonalnosti prethodne godine).
+3. **Profitni i troškovni centri (Dimenzije):** Trenutno se ne koriste u produkciji — ostaju kao **posljednja faza (5D)**, dizajnirano potpuno opciono bez uticaja na klijente koji nemaju dimenzije u glavnoj knjizi.
+4. **Redoslijed realizacije:** Ide se redom po planu: **5A** (Mjesečne serije, Upravljački P&L, Cost Waterfall, Drill-down, rolling anomalije) → **5B** (Executive KPI Dashboard sa semaforima, Obrtni kapital CCC, Board Pack PDF/XLSX) → **5C** (Budžeti, Plan vs. Ostvarenje, Rolling Forecast, What-If simulator) → **5D** (Profitni i troškovni centri + Overhead alokacija).
