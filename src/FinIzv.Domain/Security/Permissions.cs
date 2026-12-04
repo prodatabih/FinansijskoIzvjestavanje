@@ -48,6 +48,12 @@ public static class Permissions
     public const string AnalyticsAssignedQuery = "analytics.assigned.query";
     public const string AnalyticsAssignedSave = "analytics.assigned.save";
 
+    // BI / Kontroling, budžeti, forecast i dimenzije
+    public const string ControllingAssignedRead = "controlling.assigned.read";
+    public const string ControllingAssignedWrite = "controlling.assigned.write";
+    public const string BudgetsAssignedWrite = "budgets.assigned.write";
+    public const string BudgetsAssignedApprove = "budgets.assigned.approve";
+
     // MCP pristup
     public const string McpUse = "mcp.use";
     public const string McpTokensAllManage = "mcp.tokens.all.manage";

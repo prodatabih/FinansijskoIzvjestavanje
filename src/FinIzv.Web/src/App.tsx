@@ -22,6 +22,9 @@ import { McpAccessPage } from './pages/McpAccessPage';
 import { McpCallsPage } from './pages/McpCallsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { DesignPreviewPage } from './pages/DesignPreviewPage';
+import { ControllingPage } from './pages/ControllingPage';
+import { BudgetAndForecastPage } from './pages/BudgetAndForecastPage';
+import { DimensionsPage } from './pages/DimensionsPage';
 
 export function App() {
   const queryClient = useQueryClient();
@@ -145,6 +148,39 @@ export function App() {
           element={
             hasPermission(user.permissions, P.AnalyticsAssignedQuery) ? (
               <AskDataPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/kontroling"
+          element={
+            hasPermission(user.permissions, P.ControllingAssignedRead) ? (
+              <ControllingPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/budzet-forecast"
+          element={
+            hasPermission(user.permissions, P.ControllingAssignedRead) ? (
+              <BudgetAndForecastPage user={user} />
+            ) : (
+              <NoAccessPage fallbackPath={firstPath} />
+            )
+          }
+        />
+
+        <Route
+          path="/profitni-centri"
+          element={
+            hasPermission(user.permissions, P.ControllingAssignedRead) ? (
+              <DimensionsPage user={user} />
             ) : (
               <NoAccessPage fallbackPath={firstPath} />
             )

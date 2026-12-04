@@ -42,7 +42,9 @@ public static class McpRegistration
         typeof(McpLedgerTools),
         typeof(McpManagementTools),
         typeof(McpAnalyticsTools),
-        typeof(McpAdminTools)
+        typeof(McpAdminTools),
+        typeof(McpControllingTools),
+        typeof(McpBudgetTools)
     ];
 
     public const string ServerInstructions = """
@@ -115,6 +117,8 @@ public static class McpRegistration
             .WithTools<McpManagementTools>(McpOutput.Json)
             .WithTools<McpAnalyticsTools>(McpOutput.Json)
             .WithTools<McpAdminTools>(McpOutput.Json)
+            .WithTools<McpControllingTools>(McpOutput.Json)
+            .WithTools<McpBudgetTools>(McpOutput.Json)
             .WithPrompts<McpPrompts>()
             .WithResources<McpResources>();
 

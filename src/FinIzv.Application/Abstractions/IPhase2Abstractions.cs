@@ -13,7 +13,10 @@ public sealed record ParsedLedgerRow(
     string Description,
     decimal Debit,
     decimal Credit,
-    decimal RunningBalance);
+    decimal RunningBalance,
+    string? CostCenter = null,
+    string? ProfitCenter = null,
+    string? ProjectCode = null);
 
 /// <summary>
 /// Ekstrahuje sirovi tekst iz PDF, DOCX, MD i TXT dokumenata poslovne politike.

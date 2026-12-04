@@ -37,6 +37,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // Faza 3: Ad-hoc analitika
     public DbSet<SavedAnalysis> SavedAnalyses => Set<SavedAnalysis>();
 
+    // Faza 5: BI / Kontroling, budžeti, forecast i dimenzije
+    public DbSet<ManagementPnlRule> ManagementPnlRules => Set<ManagementPnlRule>();
+    public DbSet<AnomalyReview> AnomalyReviews => Set<AnomalyReview>();
+    public DbSet<KpiThresholdConfig> KpiThresholdConfigs => Set<KpiThresholdConfig>();
+    public DbSet<BudgetVersion> BudgetVersions => Set<BudgetVersion>();
+    public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
+    public DbSet<WhatIfScenario> WhatIfScenarios => Set<WhatIfScenario>();
+    public DbSet<ControllingDimension> ControllingDimensions => Set<ControllingDimension>();
+    public DbSet<OverheadAllocationRule> OverheadAllocationRules => Set<OverheadAllocationRule>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -242,8 +252,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(l => l.Debit).HasPrecision(18, 2);
             e.Property(l => l.Credit).HasPrecision(18, 2);
             e.Property(l => l.RunningBalance).HasPrecision(18, 2);
+            e.Property(l => l.CostCenter).HasMaxLength(64);
+            e.Property(l => l.ProfitCenter).HasMaxLength(64);
+            e.Property(l => l.ProjectCode).HasMaxLength(64);
             e.HasIndex(l => new { l.TenantId, l.FiscalPeriodId, l.AccountCode, l.PostingDate });
+            e.HasIndex(l => new { l.TenantId, l.FiscalPeriodId, l.PostingDate, l.AccountCode });
             e.HasIndex(l => new { l.TenantId, l.FiscalPeriodId, l.PartnerName, l.DueDate });
+            e.HasIndex(l => new { l.TenantId, l.FiscalPeriodId, l.ProfitCenter, l.CostCenter });
             e.HasOne(l => l.Tenant).WithMany().HasForeignKey(l => l.TenantId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(l => l.FiscalPeriod).WithMany().HasForeignKey(l => l.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -268,6 +283,107 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(a => a.ChartType).HasMaxLength(20).IsRequired();
             e.HasIndex(a => new { a.TenantId, a.CreatedAt });
             e.HasOne(a => a.Tenant).WithMany().HasForeignKey(a => a.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ─── Faza 5 entiteti (BI / Kontroling & Board Pack) ───────────────────────────
+
+        builder.Entity<ManagementPnlRule>(e =>
+        {
+            e.ToTable("management_pnl_rules");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.CategoryCode).HasMaxLength(40).IsRequired();
+            e.Property(r => r.CategoryLabel).HasMaxLength(150).IsRequired();
+            e.Property(r => r.AccountPrefix).HasMaxLength(20).IsRequired();
+            e.HasIndex(r => new { r.TenantId, r.AccountPrefix }).IsUnique();
+            e.HasOne(r => r.Tenant).WithMany().HasForeignKey(r => r.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<AnomalyReview>(e =>
+        {
+            e.ToTable("anomaly_reviews");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.AnomalyKey).HasMaxLength(120).IsRequired();
+            e.Property(r => r.Comment).HasMaxLength(1000);
+            e.HasIndex(r => new { r.TenantId, r.FiscalPeriodId, r.AnomalyKey }).IsUnique();
+            e.HasOne(r => r.Tenant).WithMany().HasForeignKey(r => r.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.FiscalPeriod).WithMany().HasForeignKey(r => r.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<KpiThresholdConfig>(e =>
+        {
+            e.ToTable("kpi_threshold_configs");
+            e.HasKey(k => k.Id);
+            e.Property(k => k.MetricKey).HasMaxLength(60).IsRequired();
+            e.Property(k => k.GreenThreshold).HasPrecision(18, 2);
+            e.Property(k => k.YellowThreshold).HasPrecision(18, 2);
+            e.HasIndex(k => new { k.TenantId, k.MetricKey }).IsUnique();
+            e.HasOne(k => k.Tenant).WithMany().HasForeignKey(k => k.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<BudgetVersion>(e =>
+        {
+            e.ToTable("budget_versions");
+            e.HasKey(b => b.Id);
+            e.Property(b => b.Name).HasMaxLength(150).IsRequired();
+            e.HasIndex(b => new { b.TenantId, b.FiscalYear, b.Name }).IsUnique();
+            e.HasOne(b => b.Tenant).WithMany().HasForeignKey(b => b.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<BudgetLine>(e =>
+        {
+            e.ToTable("budget_lines");
+            e.HasKey(l => l.Id);
+            e.Property(l => l.TargetCode).HasMaxLength(40).IsRequired();
+            e.Property(l => l.TargetLabel).HasMaxLength(200).IsRequired();
+            e.Property(l => l.DimensionCode).HasMaxLength(64);
+            e.Property(l => l.M01).HasPrecision(18, 2);
+            e.Property(l => l.M02).HasPrecision(18, 2);
+            e.Property(l => l.M03).HasPrecision(18, 2);
+            e.Property(l => l.M04).HasPrecision(18, 2);
+            e.Property(l => l.M05).HasPrecision(18, 2);
+            e.Property(l => l.M06).HasPrecision(18, 2);
+            e.Property(l => l.M07).HasPrecision(18, 2);
+            e.Property(l => l.M08).HasPrecision(18, 2);
+            e.Property(l => l.M09).HasPrecision(18, 2);
+            e.Property(l => l.M10).HasPrecision(18, 2);
+            e.Property(l => l.M11).HasPrecision(18, 2);
+            e.Property(l => l.M12).HasPrecision(18, 2);
+            e.HasIndex(l => new { l.BudgetVersionId, l.TargetType, l.TargetCode, l.DimensionCode });
+            e.HasIndex(l => new { l.TenantId, l.BudgetVersionId });
+            e.HasOne(l => l.BudgetVersion).WithMany(v => v.Lines).HasForeignKey(l => l.BudgetVersionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<WhatIfScenario>(e =>
+        {
+            e.ToTable("what_if_scenarios");
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Name).HasMaxLength(150).IsRequired();
+            e.Property(s => s.Description).HasMaxLength(500);
+            e.HasIndex(s => new { s.TenantId, s.FiscalPeriodId, s.CreatedAt });
+            e.HasOne(s => s.Tenant).WithMany().HasForeignKey(s => s.TenantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.FiscalPeriod).WithMany().HasForeignKey(s => s.FiscalPeriodId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ControllingDimension>(e =>
+        {
+            e.ToTable("controlling_dimensions");
+            e.HasKey(d => d.Id);
+            e.Property(d => d.Code).HasMaxLength(64).IsRequired();
+            e.Property(d => d.Name).HasMaxLength(200).IsRequired();
+            e.Property(d => d.Headcount).HasPrecision(10, 2);
+            e.HasIndex(d => new { d.TenantId, d.DimensionType, d.Code }).IsUnique();
+            e.HasOne(d => d.Tenant).WithMany().HasForeignKey(d => d.TenantId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<OverheadAllocationRule>(e =>
+        {
+            e.ToTable("overhead_allocation_rules");
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Name).HasMaxLength(150).IsRequired();
+            e.Property(r => r.SourceCostCenter).HasMaxLength(64);
+            e.Property(r => r.SourceAccountPrefixes).HasMaxLength(200);
+            e.HasIndex(r => new { r.TenantId, r.IsActive });
+            e.HasOne(r => r.Tenant).WithMany().HasForeignKey(r => r.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -48,6 +48,9 @@ public static class DbSeeder
                 Permissions.ReportsAssignedExport,
                 Permissions.AnalyticsAssignedQuery,
                 Permissions.AnalyticsAssignedSave,
+                Permissions.ControllingAssignedRead,
+                Permissions.ControllingAssignedWrite,
+                Permissions.BudgetsAssignedWrite,
                 Permissions.McpUse
             ], ct);
 
@@ -60,6 +63,10 @@ public static class DbSeeder
                 Permissions.ReportsAssignedExport,
                 Permissions.AnalyticsAssignedQuery,
                 Permissions.AnalyticsAssignedSave,
+                Permissions.ControllingAssignedRead,
+                Permissions.ControllingAssignedWrite,
+                Permissions.BudgetsAssignedWrite,
+                Permissions.BudgetsAssignedApprove,
                 Permissions.McpUse
             ], ct);
 
@@ -71,7 +78,8 @@ public static class DbSeeder
                 Permissions.ImportsAssignedRead,
                 Permissions.PoliciesAssignedRead,
                 Permissions.ReportsAssignedRead,
-                Permissions.ReportsAssignedExport
+                Permissions.ReportsAssignedExport,
+                Permissions.ControllingAssignedRead
             ], ct);
 
         if (isDevelopment)
@@ -250,6 +258,14 @@ public static class DbSeeder
             ALTER TABLE ledger_entries ENABLE ROW LEVEL SECURITY;
             ALTER TABLE financial_notes ENABLE ROW LEVEL SECURITY;
             ALTER TABLE saved_analyses ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE management_pnl_rules ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE anomaly_reviews ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE kpi_threshold_configs ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE budget_versions ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE budget_lines ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE what_if_scenarios ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE controlling_dimensions ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE overhead_allocation_rules ENABLE ROW LEVEL SECURITY;
 
             DO $$
             DECLARE
@@ -266,7 +282,12 @@ public static class DbSeeder
                         );
                 END IF;
 
-                FOREACH tbl IN ARRAY ARRAY['fiscal_periods', 'trial_balance_imports', 'trial_balance_lines', 'report_snapshots', 'accounting_policies', 'ledger_entries', 'financial_notes', 'saved_analyses']
+                FOREACH tbl IN ARRAY ARRAY[
+                    'fiscal_periods', 'trial_balance_imports', 'trial_balance_lines', 'report_snapshots',
+                    'accounting_policies', 'ledger_entries', 'financial_notes', 'saved_analyses',
+                    'management_pnl_rules', 'anomaly_reviews', 'kpi_threshold_configs', 'budget_versions',
+                    'budget_lines', 'what_if_scenarios', 'controlling_dimensions', 'overhead_allocation_rules'
+                ]
                 LOOP
                     IF NOT EXISTS (
                         SELECT 1 FROM pg_policies

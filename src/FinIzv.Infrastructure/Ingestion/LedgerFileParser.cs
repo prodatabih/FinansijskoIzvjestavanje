@@ -99,7 +99,10 @@ public sealed class LedgerFileParser : ILedgerFileParser
         return result;
     }
 
-    private sealed record ColIdx(int Account, int PostDate, int DocDate, int DueDate, int DocNum, int PartnerId, int PartnerName, int Desc, int Debit, int Credit, int Balance);
+    private sealed record ColIdx(
+        int Account, int PostDate, int DocDate, int DueDate, int DocNum,
+        int PartnerId, int PartnerName, int Desc, int Debit, int Credit, int Balance,
+        int CostCenter, int ProfitCenter, int ProjectCode);
 
     private static ColIdx ResolveHeaders(List<string> headers)
     {
@@ -133,7 +136,10 @@ public sealed class LedgerFileParser : ILedgerFileParser
             Desc: Find("opis", "description", "napomena", "tekst"),
             Debit: Find("duguje", "debit"),
             Credit: Find("potrazuje", "credit"),
-            Balance: Find("saldo", "balance", "runningbalance"));
+            Balance: Find("saldo", "balance", "runningbalance"),
+            CostCenter: Find("mjesto troska", "mesto troska", "mt", "troskovni centar", "cost_center", "costcenter", "org jedinica", "sektor"),
+            ProfitCenter: Find("profitni centar", "pc", "poslovna jedinica", "pj", "poslovnica", "profit_center", "profitcenter"),
+            ProjectCode: Find("projekat", "project", "project_code", "sifra projekta"));
     }
 
     private static ParsedLedgerRow? BuildRow(Func<int, string> getStr, Func<int, decimal> getDec, Func<int, DateOnly?> getDate, ColIdx idx)
@@ -147,18 +153,23 @@ public sealed class LedgerFileParser : ILedgerFileParser
         var credit = getDec(idx.Credit);
         var bal = idx.Balance >= 0 ? getDec(idx.Balance) : Math.Round(debit - credit, 2);
 
+        static string? CleanOpt(string s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
         return new ParsedLedgerRow(
             acc,
             postDate,
             getDate(idx.DocDate),
             getDate(idx.DueDate),
             getStr(idx.DocNum),
-            idx.PartnerId >= 0 ? getStr(idx.PartnerId) : null,
-            idx.PartnerName >= 0 ? getStr(idx.PartnerName) : null,
+            idx.PartnerId >= 0 ? CleanOpt(getStr(idx.PartnerId)) : null,
+            idx.PartnerName >= 0 ? CleanOpt(getStr(idx.PartnerName)) : null,
             getStr(idx.Desc),
             debit,
             credit,
-            bal);
+            bal,
+            idx.CostCenter >= 0 ? CleanOpt(getStr(idx.CostCenter)) : null,
+            idx.ProfitCenter >= 0 ? CleanOpt(getStr(idx.ProfitCenter)) : null,
+            idx.ProjectCode >= 0 ? CleanOpt(getStr(idx.ProjectCode)) : null);
     }
 
     private static DateOnly? ParseFlexibleDate(string raw)

@@ -35,6 +35,24 @@ export const NAV_ITEMS: NavItemDef[] = [
     anyOf: [P.AnalyticsAssignedQuery],
   },
   {
+    group: 'Kontroling',
+    label: 'Upravljački P&L i CCC',
+    path: '/kontroling',
+    anyOf: [P.ControllingAssignedRead],
+  },
+  {
+    group: 'Kontroling',
+    label: 'Budžet, Forecast i Šta-ako',
+    path: '/budzet-forecast',
+    anyOf: [P.ControllingAssignedRead],
+  },
+  {
+    group: 'Kontroling',
+    label: 'Profitni centri',
+    path: '/profitni-centri',
+    anyOf: [P.ControllingAssignedRead],
+  },
+  {
     group: 'Podaci',
     label: 'Bruto bilans',
     path: '/bruto-bilans',

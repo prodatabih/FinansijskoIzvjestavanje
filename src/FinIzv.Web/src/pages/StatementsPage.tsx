@@ -15,6 +15,7 @@ import {
 } from '../lib/api';
 import { hasPermission, P } from '../lib/permissions';
 import { formatDateTime, formatDecimal, formatPercent } from '../lib/format';
+import { DrillDownModal, DrillDownTarget } from '../components/DrillDownModal';
 import {
   Badge,
   Button,
@@ -48,12 +49,14 @@ export function StatementsPage({ user }: { user: CurrentUser }) {
   const canGenerate = hasPermission(user.permissions, P.ReportsAssignedGenerate);
   const canApprove = hasPermission(user.permissions, P.ReportsAssignedApprove);
   const canExport = hasPermission(user.permissions, P.ReportsAssignedExport);
+  const canDrillDown = hasPermission(user.permissions, P.ControllingAssignedRead);
 
   const [tenantId, setTenantId] = useState('');
   const [periodId, setPeriodId] = useState('');
   const [comparePeriodId, setComparePeriodId] = useState('');
   const [view, setView] = useState<ReportView>('BalanceSheet');
   const [expandedAop, setExpandedAop] = useState<string | null>(null);
+  const [drillTarget, setDrillTarget] = useState<DrillDownTarget | null>(null);
   const [notesDraftText, setNotesDraftText] = useState('');
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
   const [finalizeTarget, setFinalizeTarget] = useState<ReportSnapshotItem | null>(null);
@@ -360,7 +363,24 @@ export function StatementsPage({ user }: { user: CurrentUser }) {
                             <Tr key={`${line.aopCode}-${acc.accountCode}`} className="bg-ground text-xs">
                               <Td className="font-mono text-xs text-ink-faint">{acc.accountCode}</Td>
                               <Td className="text-ink-soft">
-                                <span style={{ paddingLeft: `${(line.indentLevel + 2) * 16}px` }}>{acc.accountName}</span>
+                                <span style={{ paddingLeft: `${(line.indentLevel + 2) * 16}px` }}>
+                                  {acc.accountName}
+                                  {canDrillDown && (
+                                    <button
+                                      type="button"
+                                      className="ml-2 font-medium text-accent hover:underline"
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        setDrillTarget({
+                                          title: `${acc.accountCode} — ${acc.accountName}`,
+                                          accountPrefixes: acc.accountCode,
+                                        });
+                                      }}
+                                    >
+                                      Stavke (GL)
+                                    </button>
+                                  )}
+                                </span>
                               </Td>
                               <Td numeric className="text-ink-soft">{formatDecimal(acc.currentAmount)}</Td>
                               {st.comparePeriodLabel && <Td numeric className="text-ink-soft">{formatDecimal(acc.compareAmount)}</Td>}
@@ -570,6 +590,14 @@ export function StatementsPage({ user }: { user: CurrentUser }) {
         busy={finalizeMutation.isPending}
         onCancel={() => setFinalizeTarget(null)}
         onConfirm={() => finalizeTarget && finalizeMutation.mutate(finalizeTarget.id)}
+      />
+
+      <DrillDownModal
+        tenantId={tenantId}
+        periodId={periodId}
+        currency={st?.currency ?? 'BAM'}
+        target={drillTarget}
+        onClose={() => setDrillTarget(null)}
       />
     </>
   );

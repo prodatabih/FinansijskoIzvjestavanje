@@ -36,5 +36,15 @@ public interface IAppDbContext
     // Faza 3: Ad-hoc analitika
     DbSet<SavedAnalysis> SavedAnalyses { get; }
 
+    // Faza 5: BI / Kontroling, budžeti, forecast i dimenzije
+    DbSet<ManagementPnlRule> ManagementPnlRules { get; }
+    DbSet<AnomalyReview> AnomalyReviews { get; }
+    DbSet<KpiThresholdConfig> KpiThresholdConfigs { get; }
+    DbSet<BudgetVersion> BudgetVersions { get; }
+    DbSet<BudgetLine> BudgetLines { get; }
+    DbSet<WhatIfScenario> WhatIfScenarios { get; }
+    DbSet<ControllingDimension> ControllingDimensions { get; }
+    DbSet<OverheadAllocationRule> OverheadAllocationRules { get; }
+
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

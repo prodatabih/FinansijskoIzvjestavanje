@@ -17,7 +17,10 @@ public sealed record LedgerEntryDto(
     string Description,
     decimal Debit,
     decimal Credit,
-    decimal RunningBalance);
+    decimal RunningBalance,
+    string? CostCenter = null,
+    string? ProfitCenter = null,
+    string? ProjectCode = null);
 
 public sealed record LedgerImportSummaryDto(
     Guid TenantId,
@@ -124,6 +127,9 @@ public sealed class LedgerService(
             Debit = Math.Round(r.Debit, 2),
             Credit = Math.Round(r.Credit, 2),
             RunningBalance = Math.Round(r.RunningBalance, 2),
+            CostCenter = string.IsNullOrWhiteSpace(r.CostCenter) ? null : r.CostCenter.Trim(),
+            ProfitCenter = string.IsNullOrWhiteSpace(r.ProfitCenter) ? null : r.ProfitCenter.Trim(),
+            ProjectCode = string.IsNullOrWhiteSpace(r.ProjectCode) ? null : r.ProjectCode.Trim(),
             ImportedAt = now
         }).ToList();
 
@@ -202,7 +208,7 @@ public sealed class LedgerService(
             .Select(e => new LedgerEntryDto(
                 e.Id, e.AccountCode, e.PostingDate, e.DocumentDate, e.DueDate,
                 e.DocumentNumber, e.PartnerId, e.PartnerName, e.Description,
-                e.Debit, e.Credit, e.RunningBalance))
+                e.Debit, e.Credit, e.RunningBalance, e.CostCenter, e.ProfitCenter, e.ProjectCode))
             .ToListAsync(ct);
     }
 

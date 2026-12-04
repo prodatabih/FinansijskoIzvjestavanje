@@ -53,6 +53,9 @@ public sealed class LedgerEntry
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
     public decimal RunningBalance { get; set; }
+    public string? CostCenter { get; set; }
+    public string? ProfitCenter { get; set; }
+    public string? ProjectCode { get; set; }
     public DateTimeOffset ImportedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

@@ -694,3 +694,432 @@ export interface AdminRoleItem {
   permissions: string[];
 }
 
+
+// ─── Faza 5: BI / Kontroling, Budžeti, Forecast, Šta-ako i Dimenzije ──────────────────
+
+export interface PnlRuleDefinition {
+  categoryCode: string;
+  categoryLabel: string;
+  accountPrefix: string;
+  sortOrder: number;
+}
+
+export interface ManagementPnlLine {
+  code: string;
+  label: string;
+  amount: number;
+  compareAmount?: number | null;
+  varianceAmount?: number | null;
+  variancePct?: number | null;
+  isFavorable?: boolean | null;
+  percentOfRevenue?: number | null;
+  isSubtotal: boolean;
+  isExpense: boolean;
+  accountPrefixes: string[];
+}
+
+export interface ManagementPnlResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  periodLabel: string;
+  mode: 'Period' | 'MoM' | 'YoY' | 'YTD' | 'LTM';
+  dataSource: string;
+  compareLabel?: string | null;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  grossMarginPct?: number | null;
+  totalOpex: number;
+  ebitda: number;
+  ebitdaMarginPct?: number | null;
+  depreciation: number;
+  ebit: number;
+  ebitMarginPct?: number | null;
+  ebt: number;
+  netProfit: number;
+  netMarginPct?: number | null;
+  lines: ManagementPnlLine[];
+}
+
+export interface CostWaterfallStep {
+  code: string;
+  label: string;
+  stepType: 'revenue' | 'cost' | 'subtotal' | 'other';
+  amount: number;
+  percentOfRevenue: number;
+  runningAmount: number;
+  runningPercentOfRevenue: number;
+  accountPrefixes: string[];
+}
+
+export interface CostWaterfallResult {
+  tenantId: string;
+  currency: string;
+  periodLabel: string;
+  revenue: number;
+  netProfit: number;
+  steps: CostWaterfallStep[];
+}
+
+export interface MonthlyPnlPoint {
+  year: number;
+  month: number;
+  label: string;
+  dataSource: string;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  totalOpex: number;
+  ebitda: number;
+  ebit: number;
+  netProfit: number;
+  ebitdaMarginPct?: number | null;
+  netMarginPct?: number | null;
+}
+
+export interface DrillDownEntry {
+  id: string;
+  accountCode: string;
+  postingDate: string;
+  documentNumber: string;
+  partnerName?: string | null;
+  description: string;
+  debit: number;
+  credit: number;
+  impactAmount: number;
+  profitCenter?: string | null;
+  costCenter?: string | null;
+  projectCode?: string | null;
+}
+
+export interface DrillDownResult {
+  tenantId: string;
+  periodLabel: string;
+  filterDescription: string;
+  accountPrefixes: string[];
+  totalCount: number;
+  totalDebit: number;
+  totalCredit: number;
+  netAmount: number;
+  hasLedgerData: boolean;
+  entries: DrillDownEntry[];
+}
+
+export interface KpiThresholdItem {
+  metricKey: string;
+  label: string;
+  category: string;
+  unit: 'ratio' | 'currency' | 'percent' | 'days';
+  higherIsBetter: boolean;
+  greenThreshold: number;
+  yellowThreshold: number;
+}
+
+export interface ExecutiveKpiCard {
+  key: string;
+  label: string;
+  category: string;
+  currentValue?: number | null;
+  previousValue?: number | null;
+  changePct?: number | null;
+  unit: 'ratio' | 'currency' | 'percent' | 'days';
+  trafficLight: 'good' | 'warn' | 'bad' | 'neutral';
+  formula: string;
+  greenThreshold?: number | null;
+  yellowThreshold?: number | null;
+}
+
+export interface ExecutiveKpiDashboard {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  periodLabel: string;
+  comparePeriodLabel?: string | null;
+  usedLtmForDebtRatio: boolean;
+  currentAssets: number;
+  inventory: number;
+  cash: number;
+  receivables: number;
+  shortTermLiabilities: number;
+  longTermLiabilities: number;
+  totalEquity: number;
+  totalAssets: number;
+  netDebt: number;
+  netWorkingCapital: number;
+  annualizedOrLtmEbitda: number;
+  cards: ExecutiveKpiCard[];
+}
+
+export interface WorkingCapitalTrendPoint {
+  year: number;
+  month: number;
+  label: string;
+  dsoDays?: number | null;
+  dioDays?: number | null;
+  dpoDays?: number | null;
+  cccDays?: number | null;
+  operatingWorkingCapital: number;
+}
+
+export interface WorkingCapitalResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  periodLabel: string;
+  periodDays: number;
+  receivables: number;
+  inventory: number;
+  payables: number;
+  cash: number;
+  currentAssets: number;
+  shortTermLiabilities: number;
+  netWorkingCapital: number;
+  operatingWorkingCapital: number;
+  owcPercentOfRevenue?: number | null;
+  dsoDays?: number | null;
+  dioDays?: number | null;
+  dpoDays?: number | null;
+  cccDays?: number | null;
+  cccStatus: 'good' | 'warn' | 'bad' | 'neutral';
+  receivablesAging?: AgingSummary | null;
+  payablesAging?: AgingSummary | null;
+  monthlyTrend: WorkingCapitalTrendPoint[];
+}
+
+export interface EnhancedAnomaly {
+  anomalyKey: string;
+  severity: 'high' | 'medium' | 'low';
+  category: string;
+  accountCode?: string | null;
+  title: string;
+  explanation: string;
+  currentAmount?: number | null;
+  baselineAmount?: number | null;
+  deviationPct?: number | null;
+  reviewStatus: 'Open' | 'Reviewed' | 'Dismissed';
+  reviewComment?: string | null;
+  reviewedAt?: string | null;
+}
+
+export interface BudgetLineItem {
+  id: string;
+  targetType: 'PnlCategory' | 'AccountPrefix';
+  targetCode: string;
+  targetLabel: string;
+  dimensionCode?: string | null;
+  m01: number; m02: number; m03: number; m04: number;
+  m05: number; m06: number; m07: number; m08: number;
+  m09: number; m10: number; m11: number; m12: number;
+  annualTotal: number;
+}
+
+export interface BudgetVersionSummary {
+  id: string;
+  tenantId: string;
+  fiscalYear: number;
+  name: string;
+  versionType: 'Budget' | 'Reforecast';
+  status: 'Draft' | 'Approved';
+  isActive: boolean;
+  lineCount: number;
+  totalPlannedRevenue: number;
+  createdAt: string;
+  approvedAt?: string | null;
+}
+
+export interface BudgetVersionDetail {
+  id: string;
+  tenantId: string;
+  fiscalYear: number;
+  name: string;
+  versionType: 'Budget' | 'Reforecast';
+  status: 'Draft' | 'Approved';
+  isActive: boolean;
+  createdAt: string;
+  approvedAt?: string | null;
+  lines: BudgetLineItem[];
+}
+
+export interface VarianceLine {
+  code: string;
+  label: string;
+  targetType: string;
+  actual: number;
+  budget: number;
+  varianceAmount: number;
+  variancePct?: number | null;
+  isFavorable?: boolean | null;
+  isSubtotal: boolean;
+  isExpense: boolean;
+}
+
+export interface VarianceAnalysisResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  fiscalYear: number;
+  budgetVersionId: string;
+  budgetName: string;
+  scope: string;
+  month?: number | null;
+  actualRevenue: number;
+  budgetRevenue: number;
+  actualEbitda: number;
+  budgetEbitda: number;
+  actualNetProfit: number;
+  budgetNetProfit: number;
+  lines: VarianceLine[];
+}
+
+export interface ReforecastMonth {
+  month: number;
+  label: string;
+  source: 'Actual' | 'Forecast';
+  revenue: number;
+  cogs: number;
+  totalOpex: number;
+  ebitda: number;
+  netProfit: number;
+  budgetRevenue: number;
+  budgetEbitda: number;
+  budgetNetProfit: number;
+}
+
+export interface RollingForecastResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  fiscalYear: number;
+  actualThroughMonth: number;
+  budgetVersionId?: string | null;
+  budgetName?: string | null;
+  ytdActualRevenue: number;
+  remainingForecastRevenue: number;
+  fullYearReforecastRevenue: number;
+  fullYearBudgetRevenue: number;
+  priorYearRevenue?: number | null;
+  fullYearReforecastEbitda: number;
+  fullYearBudgetEbitda: number;
+  priorYearEbitda?: number | null;
+  fullYearReforecastNetProfit: number;
+  fullYearBudgetNetProfit: number;
+  priorYearNetProfit?: number | null;
+  months: ReforecastMonth[];
+}
+
+export interface WhatIfParameters {
+  revenueDeltaPct: number;
+  cogsDeltaPct: number;
+  payrollDeltaPct: number;
+  otherOpexDeltaPct: number;
+  dsoDeltaDays: number;
+  dpoDeltaDays: number;
+  dioDeltaDays: number;
+  taxRatePct: number;
+}
+
+export interface WhatIfMetricComparison {
+  key: string;
+  label: string;
+  baseline: number;
+  simulated: number;
+  delta: number;
+  deltaPct?: number | null;
+  unit: string;
+}
+
+export interface WhatIfSimulationResult {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  periodLabel: string;
+  parameters: WhatIfParameters;
+  baselineRevenue: number;
+  simulatedRevenue: number;
+  baselineGrossProfit: number;
+  simulatedGrossProfit: number;
+  baselineEbitda: number;
+  simulatedEbitda: number;
+  baselineEbit: number;
+  simulatedEbit: number;
+  baselineNetProfit: number;
+  simulatedNetProfit: number;
+  workingCapitalCashImpact: number;
+  operatingCashImpact: number;
+  baselineCash: number;
+  simulatedEndingCash: number;
+  comparisons: WhatIfMetricComparison[];
+}
+
+export interface WhatIfScenarioItem {
+  id: string;
+  tenantId: string;
+  fiscalPeriodId: string;
+  name: string;
+  description?: string | null;
+  parameters: WhatIfParameters;
+  result: WhatIfSimulationResult;
+  createdAt: string;
+}
+
+export interface ControllingDimensionItem {
+  id: string;
+  tenantId: string;
+  dimensionType: 'ProfitCenter' | 'CostCenter' | 'Project';
+  code: string;
+  name: string;
+  headcount?: number | null;
+  isOverheadCenter: boolean;
+  isActive: boolean;
+}
+
+export interface OverheadAllocationRuleItem {
+  id: string;
+  tenantId: string;
+  name: string;
+  sourceCostCenter?: string | null;
+  sourceAccountPrefixes?: string | null;
+  method: 'RevenueShare' | 'Headcount' | 'FixedPercentage';
+  fixedWeights: Record<string, number>;
+  isActive: boolean;
+}
+
+export interface DimensionColumnPnl {
+  code: string;
+  name: string;
+  isOverheadCenter: boolean;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+  directOpex: number;
+  directEbitda: number;
+  allocatedOverhead: number;
+  netEbitdaAfterOverhead: number;
+  depreciation: number;
+  netContributionAfterOverhead: number;
+  directEbitdaMarginPct?: number | null;
+  netMarginAfterOverheadPct?: number | null;
+}
+
+export interface OverheadAllocationDetail {
+  ruleName: string;
+  method: string;
+  totalOverheadPool: number;
+  allocatedByProfitCenter: Record<string, number>;
+}
+
+export interface DimensionPnlMatrix {
+  tenantId: string;
+  tenantName: string;
+  currency: string;
+  periodLabel: string;
+  dimensionType: 'ProfitCenter' | 'CostCenter' | 'Project';
+  overheadApplied: boolean;
+  totalRevenue: number;
+  totalDirectEbitda: number;
+  totalAllocatedOverhead: number;
+  totalNetContribution: number;
+  columns: DimensionColumnPnl[];
+  allocations: OverheadAllocationDetail[];
+}

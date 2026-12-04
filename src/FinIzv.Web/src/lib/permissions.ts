@@ -34,6 +34,11 @@ export const P = {
   AnalyticsAssignedQuery: 'analytics.assigned.query',
   AnalyticsAssignedSave: 'analytics.assigned.save',
 
+  ControllingAssignedRead: 'controlling.assigned.read',
+  ControllingAssignedWrite: 'controlling.assigned.write',
+  BudgetsAssignedWrite: 'budgets.assigned.write',
+  BudgetsAssignedApprove: 'budgets.assigned.approve',
+
   McpUse: 'mcp.use',
   McpTokensAllManage: 'mcp.tokens.all.manage',
 

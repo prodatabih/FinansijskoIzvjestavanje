@@ -97,12 +97,16 @@ builder.Services.AddScoped<AccountingPolicyService>();
 builder.Services.AddScoped<LedgerService>();
 builder.Services.AddScoped<ManagementReportingService>();
 builder.Services.AddScoped<AnalyticsService>();
+builder.Services.AddScoped<ControllingService>();
+builder.Services.AddScoped<BudgetAndForecastService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddSingleton<ITrialBalanceFileParser, TrialBalanceFileParser>();
 builder.Services.AddSingleton<IStatementExporter, StatementExporter>();
 builder.Services.AddSingleton<IDocumentTextExtractor, DocumentTextExtractor>();
 builder.Services.AddSingleton<ILedgerFileParser, LedgerFileParser>();
 builder.Services.AddSingleton<IPhase2Exporter, Phase2Exporter>();
+builder.Services.AddSingleton<IBudgetFileParser, BudgetFileParser>();
+builder.Services.AddSingleton<IBoardPackExporter, BoardPackExporter>();
 
 // Konfigurabilan AI provajder
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
