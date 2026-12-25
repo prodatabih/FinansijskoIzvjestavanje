@@ -2,6 +2,7 @@ using FinIzv.Domain.Entities;
 using FinIzv.Domain.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace FinIzv.Infrastructure.Persistence;
 
@@ -20,6 +21,7 @@ public static class DbSeeder
         UserManager<AppUser> userManager,
         RoleManager<AppRole> roleManager,
         bool isDevelopment,
+        IConfiguration? configuration = null,
         CancellationToken ct = default)
     {
         await MigrateDatabaseAsync(db, ct);
@@ -86,6 +88,8 @@ public static class DbSeeder
         {
             await SeedDevelopmentDataAsync(userManager);
         }
+
+        await SeedConfiguredAdminAsync(userManager, configuration);
     }
 
     private static async Task EnsureRoleAsync(
@@ -146,6 +150,48 @@ public static class DbSeeder
             var created = await userManager.CreateAsync(admin, "Admin123!");
             if (created.Succeeded)
                 await userManager.AddToRoleAsync(admin, AdminRoleName);
+        }
+    }
+
+    private static async Task SeedConfiguredAdminAsync(
+        UserManager<AppUser> userManager,
+        IConfiguration? configuration)
+    {
+        if (configuration is null)
+            return;
+
+        var email = configuration["Seed:AdminEmail"]?.Trim();
+        var password = configuration["Seed:AdminPassword"];
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+            return;
+
+        if (await userManager.FindByEmailAsync(email) is not null)
+            return;
+
+        var fullName = configuration["Seed:AdminFullName"];
+        var admin = new AppUser
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            FullName = string.IsNullOrWhiteSpace(fullName) ? "Administrator sistema" : fullName.Trim(),
+            IsActive = true,
+            MustChangePassword = true,
+            IsLinkedToProfile = true
+        };
+
+        var created = await userManager.CreateAsync(admin, password);
+        if (!created.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Kreiranje inicijalnog administratora nije uspjelo: {string.Join(", ", created.Errors.Select(e => e.Description))}");
+        }
+
+        var roleResult = await userManager.AddToRoleAsync(admin, AdminRoleName);
+        if (!roleResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"Dodjela role {AdminRoleName} inicijalnom administratoru nije uspjela: {string.Join(", ", roleResult.Errors.Select(e => e.Description))}");
         }
     }
 

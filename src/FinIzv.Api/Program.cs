@@ -132,7 +132,7 @@ if (builder.Configuration.GetValue("Database:AutoSeed", true))
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<AppRole>>();
-    await DbSeeder.SeedAsync(db, userManager, roleManager, app.Environment.IsDevelopment());
+    await DbSeeder.SeedAsync(db, userManager, roleManager, app.Environment.IsDevelopment(), builder.Configuration);
 }
 
 var forwardedOptions = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions

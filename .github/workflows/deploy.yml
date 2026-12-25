@@ -1,0 +1,40 @@
+name: Deploy BizTools Bilans
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to Contabo via SSH
+        env:
+          CONTABO_HOST: ${{ secrets.CONTABO_HOST }}
+          CONTABO_USER: ${{ secrets.CONTABO_USER }}
+          CONTABO_SSH_KEY: ${{ secrets.CONTABO_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$CONTABO_SSH_KEY" > ~/.ssh/contabo_deploy
+          chmod 600 ~/.ssh/contabo_deploy
+          ssh-keyscan -H "$CONTABO_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/contabo_deploy -o BatchMode=yes "$CONTABO_USER@$CONTABO_HOST" bash -s <<'EOF'
+            set -euo pipefail
+            cd /opt/biztools/bilans
+            git pull --ff-only origin main
+            docker compose -f docker-compose.prod.yml up -d --build
+            docker image prune -f
+          EOF
+
+      - name: Verify live endpoints
+        run: |
+          set -euo pipefail
+          sleep 10
+          curl -fsS https://bilans.biztools.ba/health
+          curl -fsS https://bilans.biztools.ba/api/v1/health
+          curl -fsS -o /dev/null https://bilans.biztools.ba/

@@ -9,6 +9,7 @@ namespace FinIzv.Api.Controllers;
 public sealed class HealthController : ControllerBase
 {
     [HttpGet]
+    [HttpGet("/health")]
     [AllowAnonymous]
     [NoMcp("Tehnički endpoint za provjeru zdravlja aplikacije.")]
     public IActionResult Get() => Ok(new { status = "ok", version = "0.1.0" });

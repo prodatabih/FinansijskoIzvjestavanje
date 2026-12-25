@@ -19,6 +19,7 @@ src/FinIzv.Api/wwwroot/
 # Environment & Secrets
 .env
 .env.*
+!.env.example
 appsettings.*.local.json
 *.pfx
 *.key
