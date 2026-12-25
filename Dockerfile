@@ -23,7 +23,9 @@ RUN dotnet publish src/FinIzv.Api/FinIzv.Api.csproj -c Release -o /app/publish -
 # 3. Produkcijski runtime (jedan proces: wwwroot + /api/v1 + /mcp)
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends curl libfontconfig1 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl libfontconfig1 && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /home/app/.aspnet/DataProtection-Keys \
+    && chown -R $APP_UID:$APP_UID /home/app/.aspnet
 COPY --from=api-build /app/publish ./
 
 ENV ASPNETCORE_URLS=http://+:8080
