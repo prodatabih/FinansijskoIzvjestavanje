@@ -30,14 +30,17 @@ public sealed record LedgerImportSummaryDto(
     decimal TotalDebit,
     decimal TotalCredit,
     int DistinctAccounts,
-    int DistinctPartners);
+    int DistinctPartners,
+    int GeneratedTrialBalancesCount = 0,
+    IReadOnlyList<string>? GeneratedTrialBalancePeriods = null);
 
 public sealed record ImportLedgerRowsRequest(
     Guid TenantId,
     Guid FiscalPeriodId,
     string FileName,
     bool ReplaceExisting,
-    IReadOnlyList<ParsedLedgerRow> Rows);
+    IReadOnlyList<ParsedLedgerRow> Rows,
+    bool IncludesOpeningBalance = false);
 
 public sealed record AgingPartnerRowDto(
     string PartnerName,
@@ -66,12 +69,13 @@ public sealed record TopPartnerDto(
     int TransactionCount);
 
 /// <summary>
-/// Uvoz analitičkih kartica konta, pretraga knjiženja, deterministički aging (0–30, 31–60, 61–90, 90+) i Top 10 partnera.
+/// Uvoz analitičkih kartica konta i cijele glavne knjige, pretraga knjiženja, deterministički aging (0–30, 31–60, 61–90, 90+), Top 10 partnera i automatsko generisanje bruto bilansa.
 /// </summary>
 public sealed class LedgerService(
     IAppDbContext db,
     ITenantScopeService tenantScope,
     ILedgerFileParser fileParser,
+    TrialBalanceService trialBalanceService,
     IAuditService audit)
 {
     public async Task<LedgerImportSummaryDto> ImportFromFileAsync(
@@ -80,10 +84,11 @@ public sealed class LedgerService(
         Stream fileStream,
         string fileName,
         bool replaceExisting = true,
+        bool includesOpeningBalance = false,
         CancellationToken ct = default)
     {
         var rows = fileParser.Parse(fileStream, fileName);
-        return await ImportRowsAsync(new ImportLedgerRowsRequest(tenantId, fiscalPeriodId, fileName, replaceExisting, rows), ct);
+        return await ImportRowsAsync(new ImportLedgerRowsRequest(tenantId, fiscalPeriodId, fileName, replaceExisting, rows, includesOpeningBalance), ct);
     }
 
     public async Task<LedgerImportSummaryDto> ImportRowsAsync(ImportLedgerRowsRequest request, CancellationToken ct = default)
@@ -136,8 +141,22 @@ public sealed class LedgerService(
         db.LedgerEntries.AddRange(entities);
         await db.SaveChangesAsync(ct);
 
+        var generatedPeriods = new List<string>();
+        if (request.IncludesOpeningBalance)
+        {
+            generatedPeriods = await GenerateTrialBalancesFromLedgerEntriesAsync(
+                request.TenantId, request.FileName, entities, ct);
+        }
+
         await audit.LogAsync("LedgerEntries", request.FiscalPeriodId.ToString(), "Imported", request.TenantId,
-            changes: new { request.FileName, count = entities.Count, request.ReplaceExisting }, ct: ct);
+            changes: new
+            {
+                request.FileName,
+                count = entities.Count,
+                request.ReplaceExisting,
+                request.IncludesOpeningBalance,
+                generatedTrialBalances = generatedPeriods.Count
+            }, ct: ct);
 
         return new LedgerImportSummaryDto(
             request.TenantId,
@@ -147,7 +166,149 @@ public sealed class LedgerService(
             Math.Round(entities.Sum(e => e.Debit), 2),
             Math.Round(entities.Sum(e => e.Credit), 2),
             entities.Select(e => e.AccountCode).Distinct().Count(),
-            entities.Where(e => !string.IsNullOrWhiteSpace(e.PartnerName)).Select(e => e.PartnerName!).Distinct().Count());
+            entities.Where(e => !string.IsNullOrWhiteSpace(e.PartnerName)).Select(e => e.PartnerName!).Distinct().Count(),
+            generatedPeriods.Count,
+            generatedPeriods);
+    }
+
+    /// <summary>
+    /// Kada glavna knjiga sadrži početno stanje, automatski otvara nedostajuće mjesečne (1..N) i godišnji (0) period
+    /// i deterministički generiše kumulativne bruto bilanse tako da svi zakonski i BI izvještaji rade bez dodatnog uvoza bilansa.
+    /// </summary>
+    private async Task<List<string>> GenerateTrialBalancesFromLedgerEntriesAsync(
+        Guid tenantId,
+        string sourceFileName,
+        IReadOnlyList<LedgerEntry> entries,
+        CancellationToken ct)
+    {
+        var generated = new List<string>();
+
+        // Učitaj poznate nazive konta iz postojećih bruto bilansa firme (ako postoje)
+        var knownNames = await db.TrialBalanceLines.AsNoTracking()
+            .Where(l => l.TenantId == tenantId)
+            .GroupBy(l => l.AccountCode)
+            .Select(g => new { Code = g.Key, Name = g.Select(x => x.AccountName).FirstOrDefault() })
+            .ToDictionaryAsync(x => x.Code, x => x.Name ?? x.Code, StringComparer.OrdinalIgnoreCase, ct);
+
+        foreach (var yearGroup in entries.GroupBy(e => e.PostingDate.Year).OrderBy(g => g.Key))
+        {
+            var year = yearGroup.Key;
+            var yearEntries = yearGroup.ToList();
+            var monthsPresent = yearEntries.Select(e => e.PostingDate.Month).Distinct().OrderBy(m => m).ToList();
+
+            // Ciljni periodi: svi prisutni mjeseci + godišnji (0)
+            var targetMonths = monthsPresent.Append(0).Distinct().ToList();
+
+            var existingPeriods = await db.FiscalPeriods
+                .Where(p => p.TenantId == tenantId && p.Year == year)
+                .ToDictionaryAsync(p => p.Month, ct);
+
+            var periodEntities = new Dictionary<int, FiscalPeriod>(existingPeriods);
+            var createdAnyPeriod = false;
+            foreach (var m in targetMonths)
+            {
+                if (!periodEntities.ContainsKey(m))
+                {
+                    var fp = new FiscalPeriod
+                    {
+                        TenantId = tenantId,
+                        Year = year,
+                        Month = m,
+                        Status = FiscalPeriodStatus.Open,
+                        CreatedAt = DateTimeOffset.UtcNow
+                    };
+                    db.FiscalPeriods.Add(fp);
+                    periodEntities[m] = fp;
+                    createdAnyPeriod = true;
+                }
+            }
+            if (createdAnyPeriod)
+                await db.SaveChangesAsync(ct);
+
+            foreach (var m in targetMonths)
+            {
+                var targetPeriod = periodEntities[m];
+                if (targetPeriod.Status == FiscalPeriodStatus.Locked)
+                    continue;
+
+                var cutoffDate = m == 0
+                    ? new DateOnly(year, 12, 31)
+                    : new DateOnly(year, m, DateTime.DaysInMonth(year, m));
+
+                var slice = yearEntries.Where(e => e.PostingDate <= cutoffDate).ToList();
+                if (slice.Count == 0) continue;
+
+                var tbRows = BuildTrialBalanceRowsFromLedger(slice, knownNames);
+                if (tbRows.Count == 0) continue;
+
+                await trialBalanceService.ImportRowsAsync(
+                    new ImportTrialBalanceRowsRequest(
+                        tenantId,
+                        targetPeriod.Id,
+                        $"GL_auto_{sourceFileName}",
+                        TrialBalanceImportMode.Cumulative,
+                        tbRows),
+                    ct);
+
+                generated.Add(targetPeriod.DisplayLabel);
+            }
+        }
+
+        return generated;
+    }
+
+    private static List<ParsedTrialBalanceRow> BuildTrialBalanceRowsFromLedger(
+        IReadOnlyList<LedgerEntry> entries,
+        IReadOnlyDictionary<string, string> knownNames)
+    {
+        static bool IsOpeningEntry(LedgerEntry e)
+        {
+            if (e.PostingDate.Month != 1 || e.PostingDate.Day != 1) return false;
+            var doc = (e.DocumentNumber ?? string.Empty).Trim();
+            var desc = (e.Description ?? string.Empty).Trim();
+            return doc == "0" ||
+                   doc.StartsWith("PS", StringComparison.OrdinalIgnoreCase) ||
+                   doc.StartsWith("OTV", StringComparison.OrdinalIgnoreCase) ||
+                   desc.Contains("početn", StringComparison.OrdinalIgnoreCase) ||
+                   desc.Contains("pocetn", StringComparison.OrdinalIgnoreCase) ||
+                   desc.Contains("otvaranj", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var rows = new List<ParsedTrialBalanceRow>();
+        foreach (var grp in entries.GroupBy(e => e.AccountCode.Trim(), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            decimal openD = 0m, openC = 0m, perD = 0m, perC = 0m;
+            foreach (var e in grp)
+            {
+                if (IsOpeningEntry(e))
+                {
+                    openD += e.Debit;
+                    openC += e.Credit;
+                }
+                else
+                {
+                    perD += e.Debit;
+                    perC += e.Credit;
+                }
+            }
+
+            openD = Math.Round(openD, 2);
+            openC = Math.Round(openC, 2);
+            perD = Math.Round(perD, 2);
+            perC = Math.Round(perC, 2);
+
+            var net = Math.Round((openD + perD) - (openC + perC), 2);
+            var closeD = net > 0m ? net : 0m;
+            var closeC = net < 0m ? -net : 0m;
+
+            var name = knownNames.TryGetValue(grp.Key, out var kn) && !string.IsNullOrWhiteSpace(kn)
+                ? kn
+                : $"Konto {grp.Key}";
+
+            rows.Add(new ParsedTrialBalanceRow(grp.Key, name, openD, openC, perD, perC, closeD, closeC));
+        }
+
+        return rows;
     }
 
     public async Task<IReadOnlyList<LedgerEntryDto>> QueryEntriesAsync(

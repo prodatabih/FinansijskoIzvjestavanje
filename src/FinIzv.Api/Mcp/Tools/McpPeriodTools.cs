@@ -32,6 +32,21 @@ public sealed class McpPeriodTools(McpToolRunner runner, FiscalPeriodService per
         runner.RunAsync("kreiraj_period", new { firmaId, godina, mjesec },
             () => periods.CreateAsync(new CreateFiscalPeriodRequest(firmaId, godina, mjesec), ct), ct);
 
+    [McpMirrors(typeof(FiscalPeriodsController), nameof(FiscalPeriodsController.CreateBulk))]
+    [HasPermission(Permissions.PeriodsAssignedLock)]
+    [McpServerTool(Name = "kreiraj_periode_masovno", ReadOnly = false, Title = "Masovno otvaranje fiskalnih perioda")]
+    [Description("Masovno otvara više fiskalnih perioda odjednom (Annual/Godišnji, Monthly/Mjesečni ili Quarterly/Kvartalni) i preskače već postojeće. Prije poziva pokaži korisniku plan otvaranja i traži potvrdu.")]
+    public Task<string> KreirajPeriodeMasovno(
+        [Description("Id firme (GUID).")] Guid firmaId,
+        [Description("Početna fiskalna godina (npr. 2025).")] int pocetnaGodina,
+        [Description("Tip perioda: Annual (Godišnji), Monthly (Mjesečni) ili Quarterly (Kvartalni).")] string tip = "Monthly",
+        [Description("Broj perioda za otvaranje (npr. 12 za mjesečne, 4 za kvartalne, 1 za godišnji).")] int brojPerioda = 12,
+        [Description("Početni mjesec (1–12) ili kvartal (1–4).")] int pocetniPeriod = 1,
+        [Description("Otvori i godišnji period za obuhvaćene godine.")] bool ukljuciGodisnji = false,
+        CancellationToken ct = default) =>
+        runner.RunAsync("kreiraj_periode_masovno", new { firmaId, pocetnaGodina, tip, brojPerioda, pocetniPeriod, ukljuciGodisnji },
+            () => periods.CreateBulkAsync(new CreateBulkFiscalPeriodsRequest(firmaId, pocetnaGodina, tip, brojPerioda, pocetniPeriod, ukljuciGodisnji), ct), ct);
+
     [McpMirrors(typeof(FiscalPeriodsController), nameof(FiscalPeriodsController.Lock))]
     [HasPermission(Permissions.PeriodsAssignedLock)]
     [McpServerTool(Name = "zakljucaj_period", ReadOnly = false, Title = "Zaključaj period")]

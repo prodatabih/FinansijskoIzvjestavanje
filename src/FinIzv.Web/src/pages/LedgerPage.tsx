@@ -23,6 +23,7 @@ import {
   ErrorNotice,
   Field,
   Input,
+  Modal,
   Notice,
   Select,
   Spinner,
@@ -47,6 +48,7 @@ export function LedgerPage({ user }: { user: CurrentUser }) {
   const [dateTo, setDateTo] = useState<string | null>(null);
   const [agingSide, setAgingSide] = useState<'Receivables' | 'Payables'>('Receivables');
   const [partnerSide, setPartnerSide] = useState<'Customers' | 'Suppliers'>('Customers');
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
 
   const tenantsQuery = useQuery({
@@ -102,7 +104,7 @@ export function LedgerPage({ user }: { user: CurrentUser }) {
   });
 
   const uploadMutation = useMutation({
-    mutationFn: async (file: File) => {
+    mutationFn: async ({ file, includesOpeningBalance }: { file: File; includesOpeningBalance: boolean }) => {
       const fileContentBase64 = await fileToBase64(file);
       return apiFetch<LedgerImportSummary>('/api/v1/ledger/upload-base64', {
         method: 'POST',
@@ -112,19 +114,35 @@ export function LedgerPage({ user }: { user: CurrentUser }) {
           fileName: file.name,
           fileContentBase64,
           replaceExisting: true,
+          includesOpeningBalance,
         }),
       });
     },
     onSuccess: (sum) => {
+      setPendingFile(null);
       qc.invalidateQueries({ queryKey: ['ledger-entries'] });
       qc.invalidateQueries({ queryKey: ['ledger-aging'] });
       qc.invalidateQueries({ queryKey: ['ledger-partners'] });
+      qc.invalidateQueries({ queryKey: ['periods'] });
+      qc.invalidateQueries({ queryKey: ['trial-balance'] });
+      qc.invalidateQueries({ queryKey: ['monthly-overview'] });
+      qc.invalidateQueries({ queryKey: ['exec-kpis'] });
+      qc.invalidateQueries({ queryKey: ['ctrl-pnl'] });
+      qc.invalidateQueries({ queryKey: ['ctrl-wc'] });
+
+      const tbNote =
+        sum.generatedTrialBalancesCount && sum.generatedTrialBalancesCount > 0
+          ? ` Automatski generisani bruto bilansi za ${sum.generatedTrialBalancesCount} perioda (${(sum.generatedTrialBalancePeriods ?? []).join(', ')}).`
+          : '';
       setNotice({
         tone: 'good',
-        text: `✓ Uvezeno ${sum.importedCount} knjiženja (${sum.distinctAccounts} konta, ${sum.distinctPartners} partnera) iz fajla „${sum.fileName}“.`,
+        text: `✓ Uvezeno ${sum.importedCount} knjiženja (${sum.distinctAccounts} konta, ${sum.distinctPartners} partnera) iz fajla „${sum.fileName}“.${tbNote}`,
       });
     },
-    onError: (err) => setNotice({ tone: 'bad', text: err instanceof ApiError ? err.message : 'Uvoz kartice nije uspio.' }),
+    onError: (err) => {
+      setPendingFile(null);
+      setNotice({ tone: 'bad', text: err instanceof ApiError ? err.message : 'Uvoz kartice nije uspio.' });
+    },
     onSettled: () => {
       if (fileRef.current) fileRef.current.value = '';
     },
@@ -134,15 +152,15 @@ export function LedgerPage({ user }: { user: CurrentUser }) {
     const f = e.target.files?.[0];
     if (!f || !tenantId || !periodId) return;
     setNotice(null);
-    uploadMutation.mutate(f);
+    setPendingFile(f);
   };
 
   return (
     <>
       <div>
-        <h1 className="text-xl font-semibold text-ink">Analitičke kartice konta</h1>
+        <h1 className="text-xl font-semibold text-ink">Glavna knjiga i analitičke kartice konta</h1>
         <p className="mt-0.5 text-sm text-ink-soft">
-          Uvoz kartica kupaca, dobavljača, gotovine i troškova za starosnu strukturu (aging), Top 10 partnera i direktni Cash Flow.
+          Uvoz prometa glavne knjige ili pojedinačnih kartica konta za starosnu strukturu (aging), Top 10 partnera, direktni Cash Flow, Kontroling i opciono automatsko generisanje bruto bilansa.
         </p>
       </div>
 
@@ -150,7 +168,7 @@ export function LedgerPage({ user }: { user: CurrentUser }) {
 
       <Card>
         <CardHeader
-          title="Izbor perioda i uvoz kartice"
+          title="Izbor perioda i uvoz glavne knjige / kartice"
           actions={
             canWrite && tenantId && periodId ? (
               <>
@@ -340,6 +358,51 @@ export function LedgerPage({ user }: { user: CurrentUser }) {
           </>
         )}
       </Card>
+
+      <Modal
+        open={Boolean(pendingFile)}
+        title="Da li glavna knjiga uključuje početno stanje?"
+        onClose={() => {
+          if (!uploadMutation.isPending) {
+            setPendingFile(null);
+            if (fileRef.current) fileRef.current.value = '';
+          }
+        }}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="secondary"
+              disabled={uploadMutation.isPending}
+              onClick={() => {
+                if (pendingFile) uploadMutation.mutate({ file: pendingFile, includesOpeningBalance: false });
+              }}
+            >
+              {uploadMutation.isPending ? 'Uvozim…' : 'Ne — samo promet glavne knjige'}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={uploadMutation.isPending}
+              onClick={() => {
+                if (pendingFile) uploadMutation.mutate({ file: pendingFile, includesOpeningBalance: true });
+              }}
+            >
+              {uploadMutation.isPending ? 'Uvozim i generišem bilanse…' : 'Da — generiši i bruto bilanse'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-2 text-sm text-ink">
+          <p>
+            Odabrani fajl: <span className="font-mono text-xs font-semibold">{pendingFile?.name}</span>
+          </p>
+          <p className="text-ink-soft">
+            Ako fajl sadrži kompletnu glavnu knjigu <strong>sa početnim stanjem</strong>, aplikacija će automatski otvoriti mjesečne i godišnji period i generisati bruto bilanse — tako da odmah rade Bilans stanja, Bilans uspjeha, Cash Flow, Executive KPI i Board Pack bez zasebnog uvoza bilansa.
+          </p>
+          <p className="text-xs text-ink-faint">
+            Ako fajl sadrži samo tekući promet ili pojedinačnu karticu bez početnog stanja, izaberite „Ne“ pa bruto bilanse uvozite posebno po periodima.
+          </p>
+        </div>
+      </Modal>
     </>
   );
 }

@@ -279,6 +279,33 @@ export function ErrorNotice({
   error: unknown;
   onRetry?: () => void;
 }) {
+  if (error instanceof ApiError) {
+    if (error.code === 'NO_TRIAL_BALANCE') {
+      return (
+        <EmptyState
+          title="Za odabrani period još nema uvezenih podataka"
+          description="Uvezite bruto bilans (Podaci → Bruto bilans) ili kompletnu glavnu knjigu sa početnim stanjem (Podaci → Kartice konta) kako bi se prikazali finansijski izvještaji."
+        />
+      );
+    }
+    if (error.code === 'BUDGET_NOT_FOUND') {
+      return (
+        <EmptyState
+          title="Budžet za odabranu godinu još nije kreiran"
+          description={error.message}
+        />
+      );
+    }
+    if (error.code === 'LEDGER_EMPTY') {
+      return (
+        <EmptyState
+          title="Nema uvezenih knjiženja glavne knjige"
+          description="Uvezite glavnu knjigu ili kartice konta (Podaci → Kartice konta) za ovaj period."
+        />
+      );
+    }
+  }
+
   const message =
     error instanceof ApiError
       ? error.message

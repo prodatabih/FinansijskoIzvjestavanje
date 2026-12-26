@@ -324,5 +324,57 @@ public sealed class Phase5ControllingIntegrationTests : IAsyncLifetime
         Assert.Equal(6000m, matrix!.TotalAllocatedOverhead);
         Assert.Contains(matrix.Columns, c => c.Code == "PC-1" && c.AllocatedOverhead > 0m);
         Assert.Contains(matrix.Columns, c => c.Code == "PC-2" && c.AllocatedOverhead > 0m);
+
+        // ─── Masovno otvaranje perioda (Monthly 12 + Quarterly + Annual) ───
+        var bulkResp = await _adminClient.PostAsJsonAsync("/api/v1/periods/bulk", new
+        {
+            tenantId = _tenantId,
+            startYear = 2026,
+            frequency = "Monthly",
+            count = 12,
+            startPeriod = 1,
+            includeAnnual = true
+        });
+        bulkResp.EnsureSuccessStatusCode();
+        var bulkResult = await bulkResp.Content.ReadFromJsonAsync<BulkCreatePeriodsResultDto>(JsonOpts);
+        Assert.NotNull(bulkResult);
+        Assert.Equal(13, bulkResult!.CreatedCount); // 12 mjeseci + godišnji
+
+        // Idempotentnost: ponovni poziv preskače sve postojeće
+        var bulkResp2 = await _adminClient.PostAsJsonAsync("/api/v1/periods/bulk", new
+        {
+            tenantId = _tenantId,
+            startYear = 2026,
+            frequency = "Quarterly",
+            count = 4,
+            startPeriod = 1,
+            includeAnnual = false
+        });
+        bulkResp2.EnsureSuccessStatusCode();
+        var bulkResult2 = await bulkResp2.Content.ReadFromJsonAsync<BulkCreatePeriodsResultDto>(JsonOpts);
+        Assert.Equal(0, bulkResult2!.CreatedCount);
+        Assert.Equal(4, bulkResult2.SkippedExistingCount);
+
+        // ─── GL sa početnim stanjem automatski generiše mjesečne + godišnji Bruto bilans ───
+        var period2026Annual = bulkResult.CreatedPeriods.Single(p => p.Month == 0);
+        var gl2026Resp = await _adminClient.PostAsJsonAsync("/api/v1/ledger/rows", new
+        {
+            tenantId = _tenantId,
+            fiscalPeriodId = period2026Annual.Id,
+            fileName = "gl_2026_full.xlsx",
+            replaceExisting = true,
+            includesOpeningBalance = true,
+            rows = new List<ParsedLedgerRow>
+            {
+                new("2000", new DateOnly(2026, 1, 1), null, null, "PS-0", null, null, "Početno stanje žiro", 50000m, 0m, 50000m),
+                new("3000", new DateOnly(2026, 1, 1), null, null, "PS-0", null, null, "Početno stanje kapital", 0m, 50000m, -50000m),
+                new("2000", new DateOnly(2026, 2, 10), null, null, "RN-10", null, "Kupac 1", "Naplata", 10000m, 0m, 60000m),
+                new("6010", new DateOnly(2026, 2, 10), null, null, "RN-10", null, "Kupac 1", "Prihod", 0m, 10000m, -10000m)
+            }
+        });
+        gl2026Resp.EnsureSuccessStatusCode();
+        var gl2026Summary = await gl2026Resp.Content.ReadFromJsonAsync<LedgerImportSummaryDto>(JsonOpts);
+        Assert.NotNull(gl2026Summary);
+        Assert.True(gl2026Summary!.GeneratedTrialBalancesCount >= 3); // Jan, Feb + godišnji 2026
     }
 }

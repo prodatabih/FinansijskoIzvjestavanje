@@ -29,6 +29,16 @@ public sealed class FiscalPeriodsController(FiscalPeriodService periods) : Contr
         return Created(string.Empty, created);
     }
 
+    [HttpPost("bulk")]
+    [HasPermission(Permissions.PeriodsAssignedLock)]
+    public async Task<ActionResult<BulkCreatePeriodsResultDto>> CreateBulk(
+        [FromBody] CreateBulkFiscalPeriodsRequest request,
+        CancellationToken ct = default)
+    {
+        var result = await periods.CreateBulkAsync(request, ct);
+        return Ok(result);
+    }
+
     [HttpPost("{id:guid}/lock")]
     [HasPermission(Permissions.PeriodsAssignedLock)]
     public async Task<ActionResult<FiscalPeriodDto>> Lock(Guid id, CancellationToken ct = default)

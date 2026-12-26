@@ -439,6 +439,14 @@ export interface LedgerImportSummary {
   totalCredit: number;
   distinctAccounts: number;
   distinctPartners: number;
+  generatedTrialBalancesCount?: number;
+  generatedTrialBalancePeriods?: string[] | null;
+}
+
+export interface BulkCreatePeriodsResult {
+  createdCount: number;
+  skippedExistingCount: number;
+  createdPeriods: FiscalPeriodItem[];
 }
 
 export interface AgingPartnerRow {

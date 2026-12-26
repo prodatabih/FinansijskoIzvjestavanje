@@ -63,7 +63,8 @@ public sealed class McpLedgerTools(McpToolRunner runner, LedgerService ledger)
         [Description("Naziv izvora/fajla.")] string nazivFajla,
         [Description("Lista knjiženja kartice konta.")] IReadOnlyList<ParsedLedgerRow> stavke,
         [Description("Zamijeni postojeće stavke za ista konta u periodu (podrazumijevano true).")] bool zamijeniPostojece = true,
+        [Description("Ako je true, glavna knjiga sadrži početno stanje pa aplikacija automatski generiše mjesečne i godišnji bruto bilans.")] bool ukljucujePocetnoStanje = false,
         CancellationToken ct = default) =>
-        runner.RunAsync("uvezi_karticu_konta", new { firmaId, periodId, nazivFajla, brojStavki = stavke.Count, zamijeniPostojece },
-            () => ledger.ImportRowsAsync(new ImportLedgerRowsRequest(firmaId, periodId, nazivFajla, zamijeniPostojece, stavke), ct), ct);
+        runner.RunAsync("uvezi_karticu_konta", new { firmaId, periodId, nazivFajla, brojStavki = stavke.Count, zamijeniPostojece, ukljucujePocetnoStanje },
+            () => ledger.ImportRowsAsync(new ImportLedgerRowsRequest(firmaId, periodId, nazivFajla, zamijeniPostojece, stavke, ukljucujePocetnoStanje), ct), ct);
 }

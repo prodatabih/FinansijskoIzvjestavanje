@@ -16,6 +16,17 @@ public sealed record FiscalPeriodDto(
     DateTimeOffset CreatedAt);
 
 public sealed record CreateFiscalPeriodRequest(Guid TenantId, int Year, int Month);
+public sealed record CreateBulkFiscalPeriodsRequest(
+    Guid TenantId,
+    int StartYear,
+    string Frequency, // "Annual" | "Monthly" | "Quarterly"
+    int Count = 1,
+    int StartPeriod = 1,
+    bool IncludeAnnual = false);
+public sealed record BulkCreatePeriodsResultDto(
+    int CreatedCount,
+    int SkippedExistingCount,
+    IReadOnlyList<FiscalPeriodDto> CreatedPeriods);
 public sealed record UnlockFiscalPeriodRequest(string Reason);
 
 /// <summary>
@@ -81,6 +92,103 @@ public sealed class FiscalPeriodService(
             changes: new { period.Year, period.Month }, ct: ct);
 
         return ToDto(period);
+    }
+
+    public async Task<BulkCreatePeriodsResultDto> CreateBulkAsync(CreateBulkFiscalPeriodsRequest request, CancellationToken ct = default)
+    {
+        if (!await tenantScope.CanAccessTenantAsync(request.TenantId, ct))
+            throw DomainException.NotFound("TENANT_NOT_FOUND", "Firma nije pronađena.");
+
+        if (request.StartYear is < 2000 or > 2100)
+            throw DomainException.Validation("PERIOD_YEAR_INVALID", "Fiskalna godina mora biti između 2000 i 2100.");
+
+        var freq = (request.Frequency ?? "Monthly").Trim().ToLowerInvariant();
+        var targets = new List<(int Year, int Month)>();
+
+        if (freq is "annual" or "godisnji" or "godišnji")
+        {
+            var count = Math.Clamp(request.Count, 1, 10);
+            for (var i = 0; i < count; i++)
+            {
+                var y = request.StartYear + i;
+                if (y <= 2100) targets.Add((y, 0));
+            }
+        }
+        else if (freq is "quarterly" or "kvartalni")
+        {
+            var count = Math.Clamp(request.Count, 1, 12);
+            var startQ = Math.Clamp(request.StartPeriod, 1, 4);
+            var curYear = request.StartYear;
+            var curQ = startQ;
+            for (var i = 0; i < count; i++)
+            {
+                if (curYear <= 2100) targets.Add((curYear, curQ * 3));
+                curQ++;
+                if (curQ > 4) { curQ = 1; curYear++; }
+            }
+        }
+        else // Monthly
+        {
+            var count = Math.Clamp(request.Count, 1, 24);
+            var startM = Math.Clamp(request.StartPeriod, 1, 12);
+            var curYear = request.StartYear;
+            var curM = startM;
+            for (var i = 0; i < count; i++)
+            {
+                if (curYear <= 2100) targets.Add((curYear, curM));
+                curM++;
+                if (curM > 12) { curM = 1; curYear++; }
+            }
+        }
+
+        if (request.IncludeAnnual)
+        {
+            foreach (var y in targets.Select(t => t.Year).Distinct().ToList())
+                targets.Add((y, 0));
+        }
+
+        var distinctTargets = targets.Distinct().OrderBy(t => t.Year).ThenBy(t => t.Month).ToList();
+        var years = distinctTargets.Select(t => t.Year).Distinct().ToList();
+
+        var existingKeys = (await db.FiscalPeriods.AsNoTracking()
+            .Where(p => p.TenantId == request.TenantId && years.Contains(p.Year))
+            .Select(p => new { p.Year, p.Month })
+            .ToListAsync(ct))
+            .Select(x => (x.Year, x.Month))
+            .ToHashSet();
+
+        var created = new List<FiscalPeriod>();
+        var skipped = 0;
+        var now = DateTimeOffset.UtcNow;
+
+        foreach (var (y, m) in distinctTargets)
+        {
+            if (existingKeys.Contains((y, m)))
+            {
+                skipped++;
+                continue;
+            }
+
+            var entity = new FiscalPeriod
+            {
+                TenantId = request.TenantId,
+                Year = y,
+                Month = m,
+                Status = FiscalPeriodStatus.Open,
+                CreatedAt = now
+            };
+            db.FiscalPeriods.Add(entity);
+            created.Add(entity);
+        }
+
+        if (created.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            await audit.LogAsync("FiscalPeriod", request.TenantId.ToString(), "BulkCreated", request.TenantId,
+                changes: new { frequency = freq, created = created.Count, skipped, labels = created.Select(p => p.DisplayLabel).ToList() }, ct: ct);
+        }
+
+        return new BulkCreatePeriodsResultDto(created.Count, skipped, created.Select(ToDto).ToList());
     }
 
     public async Task<FiscalPeriodDto> LockAsync(Guid periodId, CancellationToken ct = default)

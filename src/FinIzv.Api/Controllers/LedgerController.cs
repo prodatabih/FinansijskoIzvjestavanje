@@ -69,13 +69,14 @@ public sealed class LedgerController(LedgerService ledger) : ControllerBase
         [FromForm] Guid fiscalPeriodId,
         [FromForm] IFormFile file,
         [FromForm] bool replaceExisting = true,
+        [FromForm] bool includesOpeningBalance = false,
         CancellationToken ct = default)
     {
         if (file is null || file.Length == 0)
             throw DomainException.Validation("EMPTY_UPLOAD", "Odaberite XLSX ili CSV fajl kartice konta.");
 
         await using var stream = file.OpenReadStream();
-        var summary = await ledger.ImportFromFileAsync(tenantId, fiscalPeriodId, stream, file.FileName, replaceExisting, ct);
+        var summary = await ledger.ImportFromFileAsync(tenantId, fiscalPeriodId, stream, file.FileName, replaceExisting, includesOpeningBalance, ct);
         return Created(string.Empty, summary);
     }
 
@@ -84,7 +85,8 @@ public sealed class LedgerController(LedgerService ledger) : ControllerBase
         Guid FiscalPeriodId,
         string FileName,
         string FileContentBase64,
-        bool ReplaceExisting = true);
+        bool ReplaceExisting = true,
+        bool IncludesOpeningBalance = false);
 
     [HttpPost("upload-base64")]
     [HasAnyPermission(Permissions.ImportsAssignedWrite, Permissions.ImportsAllWrite)]
@@ -111,7 +113,7 @@ public sealed class LedgerController(LedgerService ledger) : ControllerBase
             throw DomainException.Validation("EMPTY_UPLOAD", "Odabrani fajl je prazan.");
 
         await using var stream = new MemoryStream(bytes, writable: false);
-        var summary = await ledger.ImportFromFileAsync(request.TenantId, request.FiscalPeriodId, stream, request.FileName, request.ReplaceExisting, ct);
+        var summary = await ledger.ImportFromFileAsync(request.TenantId, request.FiscalPeriodId, stream, request.FileName, request.ReplaceExisting, request.IncludesOpeningBalance, ct);
         return Created(string.Empty, summary);
     }
 }

@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, apiFetch, CurrentUser, FiscalPeriodItem, TenantItem } from '../lib/api';
+import { ApiError, apiFetch, BulkCreatePeriodsResult, CurrentUser, FiscalPeriodItem, TenantItem } from '../lib/api';
 import { hasPermission, P } from '../lib/permissions';
 import { formatDateTime } from '../lib/format';
 import {
@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   CardHeader,
+  Checkbox,
   ConfirmDialog,
   EmptyState,
   ErrorNotice,
@@ -25,21 +26,57 @@ import {
   Tr,
 } from '../components/ui';
 
-const MONTH_OPTIONS = [
-  { value: 0, label: '0 — Godišnji period' },
-  { value: 1, label: '01 — Januar' },
-  { value: 2, label: '02 — Februar' },
-  { value: 3, label: '03 — Mart' },
-  { value: 4, label: '04 — April' },
-  { value: 5, label: '05 — Maj' },
-  { value: 6, label: '06 — Juni' },
-  { value: 7, label: '07 — Juli' },
-  { value: 8, label: '08 — August' },
-  { value: 9, label: '09 — Septembar' },
-  { value: 10, label: '10 — Oktobar' },
-  { value: 11, label: '11 — Novembar' },
-  { value: 12, label: '12 — Decembar' },
-];
+type PeriodFrequency = 'Annual' | 'Monthly' | 'Quarterly';
+
+function buildPreviewLabels(
+  frequency: PeriodFrequency,
+  startYear: number,
+  startPeriod: number,
+  count: number,
+  includeAnnual: boolean,
+): string[] {
+  const labels: string[] = [];
+  const safeCount = Math.max(1, Math.min(frequency === 'Annual' ? 10 : frequency === 'Quarterly' ? 12 : 24, count || 1));
+  const years = new Set<number>();
+
+  if (frequency === 'Annual') {
+    for (let i = 0; i < safeCount; i++) {
+      const y = startYear + i;
+      labels.push(`${y} (Godišnji)`);
+    }
+  } else if (frequency === 'Quarterly') {
+    let y = startYear;
+    let q = Math.max(1, Math.min(4, startPeriod || 1));
+    for (let i = 0; i < safeCount; i++) {
+      const m = q * 3;
+      labels.push(`${String(m).padStart(2, '0')}/${y} (Q${q})`);
+      years.add(y);
+      q++;
+      if (q > 4) {
+        q = 1;
+        y++;
+      }
+    }
+  } else {
+    let y = startYear;
+    let m = Math.max(1, Math.min(12, startPeriod || 1));
+    for (let i = 0; i < safeCount; i++) {
+      labels.push(`${String(m).padStart(2, '0')}/${y}`);
+      years.add(y);
+      m++;
+      if (m > 12) {
+        m = 1;
+        y++;
+      }
+    }
+  }
+
+  if (includeAnnual && frequency !== 'Annual') {
+    years.forEach((y) => labels.push(`${y} (Godišnji)`));
+  }
+
+  return labels;
+}
 
 export function PeriodsPage({ user }: { user: CurrentUser }) {
   const qc = useQueryClient();
@@ -48,8 +85,11 @@ export function PeriodsPage({ user }: { user: CurrentUser }) {
 
   const [tenantId, setTenantId] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [month, setMonth] = useState(0);
+  const [frequency, setFrequency] = useState<PeriodFrequency>('Monthly');
+  const [startYear, setStartYear] = useState(new Date().getFullYear());
+  const [startPeriod, setStartPeriod] = useState(1);
+  const [count, setCount] = useState(12);
+  const [includeAnnual, setIncludeAnnual] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null);
   const [lockTarget, setLockTarget] = useState<FiscalPeriodItem | null>(null);
@@ -72,16 +112,48 @@ export function PeriodsPage({ user }: { user: CurrentUser }) {
     queryFn: () => apiFetch<FiscalPeriodItem[]>(`/api/v1/periods?tenantId=${tenantId}`),
   });
 
-  const createMutation = useMutation({
+  const handleFrequencyChange = (next: PeriodFrequency) => {
+    setFrequency(next);
+    setStartPeriod(1);
+    if (next === 'Annual') {
+      setCount(1);
+      setIncludeAnnual(false);
+    } else if (next === 'Quarterly') {
+      setCount(4);
+      setIncludeAnnual(true);
+    } else {
+      setCount(12);
+      setIncludeAnnual(true);
+    }
+  };
+
+  const previewLabels = useMemo(
+    () => buildPreviewLabels(frequency, startYear, startPeriod, count, includeAnnual),
+    [frequency, startYear, startPeriod, count, includeAnnual],
+  );
+
+  const bulkCreateMutation = useMutation({
     mutationFn: () =>
-      apiFetch<FiscalPeriodItem>('/api/v1/periods', {
+      apiFetch<BulkCreatePeriodsResult>('/api/v1/periods/bulk', {
         method: 'POST',
-        body: JSON.stringify({ tenantId, year, month }),
+        body: JSON.stringify({
+          tenantId,
+          startYear,
+          frequency,
+          count,
+          startPeriod,
+          includeAnnual: frequency !== 'Annual' && includeAnnual,
+        }),
       }),
-    onSuccess: (created) => {
+    onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['periods', tenantId] });
       setModalOpen(false);
-      setNotice({ tone: 'good', text: `Fiskalni period „${created.label}“ je otvoren.` });
+      if (res.createdCount === 0) {
+        setNotice({ tone: 'good', text: `Svi odabrani periodi (${res.skippedExistingCount}) su već bili otvoreni.` });
+      } else {
+        const skippedNote = res.skippedExistingCount > 0 ? ` (${res.skippedExistingCount} već postojećih preskočeno)` : '';
+        setNotice({ tone: 'good', text: `✓ Otvoreno ${res.createdCount} fiskalnih perioda${skippedNote}.` });
+      }
     },
     onError: (err) => setFormError(err instanceof ApiError ? err.message : 'Kreiranje perioda nije uspjelo.'),
   });
@@ -119,7 +191,7 @@ export function PeriodsPage({ user }: { user: CurrentUser }) {
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    createMutation.mutate();
+    bulkCreateMutation.mutate();
   };
 
   return (
@@ -127,7 +199,7 @@ export function PeriodsPage({ user }: { user: CurrentUser }) {
       <div>
         <h1 className="text-xl font-semibold text-ink">Fiskalni periodi</h1>
         <p className="mt-0.5 text-sm text-ink-soft">
-          Otvaranje, zaključavanje i kontrolisano otključavanje obračunskih perioda po firmi.
+          Otvaranje (godišnjih, kvartalnih ili svih 12 mjesečnih perioda odjednom), zaključavanje i kontrolisano otključavanje po firmi.
         </p>
       </div>
 
@@ -146,7 +218,7 @@ export function PeriodsPage({ user }: { user: CurrentUser }) {
                   setModalOpen(true);
                 }}
               >
-                Otvori period
+                Otvori periode
               </Button>
             ) : undefined
           }
@@ -179,11 +251,11 @@ export function PeriodsPage({ user }: { user: CurrentUser }) {
         ) : !periodsQuery.data || periodsQuery.data.length === 0 ? (
           <EmptyState
             title="Nema otvorenih perioda"
-            description="Otvorite prvi godišnji ili mjesečni fiskalni period za odabranu firmu."
+            description="Otvorite godišnji, kvartalne ili svih 12 mjesečnih fiskalnih perioda za odabranu firmu jednim klikom."
             action={
               canLock && tenantId ? (
                 <Button variant="primary" onClick={() => setModalOpen(true)}>
-                  Otvori prvi period
+                  Otvori periode
                 </Button>
               ) : undefined
             }
@@ -235,37 +307,90 @@ export function PeriodsPage({ user }: { user: CurrentUser }) {
 
       <Modal
         open={modalOpen}
-        title="Novi fiskalni period"
+        title="Otvaranje fiskalnih perioda"
         onClose={() => setModalOpen(false)}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModalOpen(false)}>Odustani</Button>
-            <Button type="submit" form="period-form" variant="primary" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Otvaram…' : 'Otvori period'}
+            <Button type="submit" form="period-form" variant="primary" disabled={bulkCreateMutation.isPending}>
+              {bulkCreateMutation.isPending ? 'Otvaram…' : `Otvori (${previewLabels.length})`}
             </Button>
           </>
         }
       >
         {formError && <Notice tone="bad" className="mb-3">{formError}</Notice>}
-        <form id="period-form" onSubmit={handleCreate} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Fiskalna godina" htmlFor="pf-year" required>
-            <Input
-              id="pf-year"
-              type="number"
-              min={2000}
-              max={2100}
-              value={year}
-              onChange={(e) => setYear(Number(e.target.value))}
-              required
+        <form id="period-form" onSubmit={handleCreate} className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Tip perioda" htmlFor="pf-freq" required>
+              <Select
+                id="pf-freq"
+                value={frequency}
+                onChange={(e) => handleFrequencyChange(e.target.value as PeriodFrequency)}
+              >
+                <option value="Monthly">Mjesečni (npr. svih 12 mjeseci)</option>
+                <option value="Quarterly">Kvartalni (Q1, Q2, Q3, Q4)</option>
+                <option value="Annual">Godišnji</option>
+              </Select>
+            </Field>
+            <Field label="Početna fiskalna godina" htmlFor="pf-year" required>
+              <Input
+                id="pf-year"
+                type="number"
+                min={2000}
+                max={2100}
+                value={startYear}
+                onChange={(e) => setStartYear(Number(e.target.value))}
+                required
+              />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {frequency !== 'Annual' && (
+              <Field
+                label={frequency === 'Quarterly' ? 'Početni kvartal (1–4)' : 'Početni mjesec (1–12)'}
+                htmlFor="pf-start"
+              >
+                <Select id="pf-start" value={startPeriod} onChange={(e) => setStartPeriod(Number(e.target.value))}>
+                  {frequency === 'Quarterly'
+                    ? [1, 2, 3, 4].map((q) => (
+                        <option key={q} value={q}>Q{q} (mjesec {String(q * 3).padStart(2, '0')})</option>
+                      ))
+                    : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                        <option key={m} value={m}>Mjesec {String(m).padStart(2, '0')}</option>
+                      ))}
+                </Select>
+              </Field>
+            )}
+            <Field label="Broj perioda" htmlFor="pf-count" required>
+              <Input
+                id="pf-count"
+                type="number"
+                min={1}
+                max={frequency === 'Annual' ? 10 : frequency === 'Quarterly' ? 12 : 24}
+                value={count}
+                onChange={(e) => setCount(Number(e.target.value))}
+                required
+              />
+            </Field>
+          </div>
+
+          {frequency !== 'Annual' && (
+            <Checkbox
+              label="Otvori i godišnji period za obuhvaćene godine"
+              checked={includeAnnual}
+              onChange={(e) => setIncludeAnnual(e.target.checked)}
             />
-          </Field>
-          <Field label="Mjesec / tip perioda" htmlFor="pf-month" required>
-            <Select id="pf-month" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
-              {MONTH_OPTIONS.map((m) => (
-                <option key={m.value} value={m.value}>{m.label}</option>
-              ))}
-            </Select>
-          </Field>
+          )}
+
+          <div className="rounded border border-rule bg-ground p-3 text-xs text-ink-soft">
+            <div className="font-medium text-ink">Periodi koji će biti otvoreni ({previewLabels.length}):</div>
+            <div className="mt-1 leading-relaxed">
+              {previewLabels.slice(0, 14).join(', ')}
+              {previewLabels.length > 14 ? ` … (+${previewLabels.length - 14})` : ''}
+            </div>
+            <div className="mt-1 text-ink-faint">Već postojeći periodi će automatski biti preskočeni bez greške.</div>
+          </div>
         </form>
       </Modal>
 
