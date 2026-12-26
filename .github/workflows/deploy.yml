@@ -15,6 +15,9 @@ jobs:
           CONTABO_HOST: ${{ secrets.CONTABO_HOST }}
           CONTABO_USER: ${{ secrets.CONTABO_USER }}
           CONTABO_SSH_KEY: ${{ secrets.CONTABO_SSH_KEY }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM_EMAIL: ${{ secrets.SMTP_FROM_EMAIL }}
         run: |
           set -euo pipefail
           mkdir -p ~/.ssh
@@ -23,9 +26,33 @@ jobs:
           chmod 600 ~/.ssh/contabo_deploy
           ssh-keyscan -H "$CONTABO_HOST" >> ~/.ssh/known_hosts
 
+          if [ -n "${SMTP_USERNAME:-}" ] && [ -n "${SMTP_PASSWORD:-}" ] && [ -n "${SMTP_FROM_EMAIL:-}" ]; then
+            umask 077
+            cat > /tmp/bilans_smtp.env <<SMTP_EOF
+          SMTP_HOST=smtp-relay.brevo.com
+          SMTP_PORT=587
+          SMTP_USE_SSL=true
+          SMTP_USERNAME=${SMTP_USERNAME}
+          SMTP_PASSWORD=${SMTP_PASSWORD}
+          SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL}
+          SMTP_FROM_NAME=BizTools Bilans
+          PUBLIC_BASE_URL=https://bilans.biztools.ba
+          SMTP_EOF
+            scp -i ~/.ssh/contabo_deploy -o BatchMode=yes /tmp/bilans_smtp.env "$CONTABO_USER@$CONTABO_HOST:/tmp/bilans_smtp.env"
+            rm -f /tmp/bilans_smtp.env
+          fi
+
           ssh -i ~/.ssh/contabo_deploy -o BatchMode=yes "$CONTABO_USER@$CONTABO_HOST" bash -s <<'EOF'
             set -euo pipefail
             cd /opt/biztools/bilans
+            if [ -f /tmp/bilans_smtp.env ]; then
+              touch .env
+              grep -vE '^(SMTP_|PUBLIC_BASE_URL=)' .env > .env.tmp || true
+              cat /tmp/bilans_smtp.env >> .env.tmp
+              mv .env.tmp .env
+              chmod 600 .env
+              rm -f /tmp/bilans_smtp.env
+            fi
             git pull --ff-only origin main
             docker compose -f docker-compose.prod.yml up -d --build
             docker image prune -f
@@ -38,3 +65,4 @@ jobs:
           curl -fsS https://bilans.biztools.ba/health
           curl -fsS https://bilans.biztools.ba/api/v1/health
           curl -fsS -o /dev/null https://bilans.biztools.ba/
+          curl -fsS -H "Content-Type: application/json" -d '{"email":"smtp-probe@invalid.local"}' https://bilans.biztools.ba/api/v1/auth/forgot-password | grep -q '"smtpConfigured":true'
