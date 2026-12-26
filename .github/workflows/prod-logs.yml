@@ -1,0 +1,30 @@
+name: Inspect Production Logs
+
+on:
+  workflow_dispatch:
+    inputs:
+      tail:
+        description: "Number of log lines to fetch"
+        required: false
+        default: "80"
+
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch container logs from Contabo
+        env:
+          CONTABO_HOST: ${{ secrets.CONTABO_HOST }}
+          CONTABO_USER: ${{ secrets.CONTABO_USER }}
+          CONTABO_SSH_KEY: ${{ secrets.CONTABO_SSH_KEY }}
+          TAIL_LINES: ${{ inputs.tail || '80' }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$CONTABO_SSH_KEY" > ~/.ssh/contabo_deploy
+          chmod 600 ~/.ssh/contabo_deploy
+          ssh-keyscan -H "$CONTABO_HOST" >> ~/.ssh/known_hosts
+
+          ssh -i ~/.ssh/contabo_deploy -o BatchMode=yes "$CONTABO_USER@$CONTABO_HOST" \
+            "docker logs --tail '${TAIL_LINES}' biztools-bilans 2>&1"
