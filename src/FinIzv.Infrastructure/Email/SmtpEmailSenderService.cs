@@ -1,10 +1,9 @@
-using System.Net;
-using System.Net.Mail;
-using System.Net.Mime;
-using System.Text;
 using FinIzv.Application.Abstractions;
+using MailKit.Net.Smtp;
+using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using MimeKit;
 
 namespace FinIzv.Infrastructure.Email;
 
@@ -22,7 +21,8 @@ public sealed class SmtpOptions
 }
 
 /// <summary>
-/// SMTP klijent za slanje sistemskih poruka (reset zaboravljene lozinke).
+/// MailKit SMTP klijent za slanje sistemskih poruka (reset zaboravljene lozinke).
+/// Podržava STARTTLS (587/2525), implicitni SSL (465), AUTH PLAIN i AUTH LOGIN (Brevo, Gmail, itd.).
 /// Kada SMTP nije konfigurisan, uredno loguje upozorenje bez rušenja aplikacije.
 /// </summary>
 public sealed class SmtpEmailSenderService(
@@ -48,32 +48,36 @@ public sealed class SmtpEmailSenderService(
             return;
         }
 
-        using var message = new MailMessage
-        {
-            From = new MailAddress(_options.FromEmail.Trim(), string.IsNullOrWhiteSpace(_options.FromName) ? "FinIzv" : _options.FromName.Trim(), Encoding.UTF8),
-            Subject = subject,
-            SubjectEncoding = Encoding.UTF8,
-            BodyEncoding = Encoding.UTF8,
-            IsBodyHtml = false,
-            Body = plainTextBody
-        };
-        message.To.Add(new MailAddress(toEmail.Trim()));
-        message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(htmlBody, Encoding.UTF8, MediaTypeNames.Text.Html));
+        var fromName = string.IsNullOrWhiteSpace(_options.FromName) ? "FinIzv" : _options.FromName.Trim();
+        var message = new MimeMessage();
+        message.From.Add(new MailboxAddress(fromName, _options.FromEmail.Trim()));
+        message.To.Add(MailboxAddress.Parse(toEmail.Trim()));
+        message.Subject = subject;
 
-        using var client = new SmtpClient(_options.Host.Trim(), _options.Port > 0 ? _options.Port : 587)
+        var bodyBuilder = new BodyBuilder
         {
-            EnableSsl = _options.UseSsl,
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            Timeout = 15000
+            TextBody = plainTextBody,
+            HtmlBody = htmlBody
         };
+        message.Body = bodyBuilder.ToMessageBody();
+
+        var port = _options.Port > 0 ? _options.Port : 587;
+        var socketOptions = !_options.UseSsl
+            ? SecureSocketOptions.None
+            : port == 465
+                ? SecureSocketOptions.SslOnConnect
+                : SecureSocketOptions.StartTls;
+
+        using var client = new SmtpClient { Timeout = 15000 };
+        await client.ConnectAsync(_options.Host.Trim(), port, socketOptions, ct);
 
         if (!string.IsNullOrWhiteSpace(_options.Username))
         {
-            client.UseDefaultCredentials = false;
-            client.Credentials = new NetworkCredential(_options.Username.Trim(), _options.Password ?? string.Empty);
+            await client.AuthenticateAsync(_options.Username.Trim(), _options.Password ?? string.Empty, ct);
         }
 
-        await client.SendMailAsync(message, ct);
+        await client.SendAsync(message, ct);
+        await client.DisconnectAsync(true, ct);
         logger.LogInformation("Poslan sistemski e-mail na {To} sa predmetom '{Subject}'.", toEmail, subject);
     }
 }
