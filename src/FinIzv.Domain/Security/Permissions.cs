@@ -12,6 +12,7 @@ public static class Permissions
 
     // Klijenti (firme)
     public const string TenantsAssignedRead = "tenants.assigned.read";
+    public const string TenantsAssignedWrite = "tenants.assigned.write";
     public const string TenantsAllRead = "tenants.all.read";
     public const string TenantsAllWrite = "tenants.all.write";
 

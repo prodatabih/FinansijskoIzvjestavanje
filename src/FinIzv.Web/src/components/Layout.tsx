@@ -114,6 +114,12 @@ export const NAV_ITEMS: NavItemDef[] = [
   },
   {
     group: 'Nalog',
+    label: 'Uputstvo za rad',
+    path: '/uputstvo',
+    alwaysVisible: true,
+  },
+  {
+    group: 'Nalog',
     label: 'Promjena lozinke',
     path: '/promjena-lozinke',
     alwaysVisible: true,

@@ -4,6 +4,7 @@
  */
 export const P = {
   TenantsAssignedRead: 'tenants.assigned.read',
+  TenantsAssignedWrite: 'tenants.assigned.write',
   TenantsAllRead: 'tenants.all.read',
   TenantsAllWrite: 'tenants.all.write',
 

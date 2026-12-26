@@ -32,7 +32,7 @@ public sealed class McpTenantTools(McpToolRunner runner, TenantService tenants)
         runner.RunAsync("firma", new { id }, () => tenants.GetByIdAsync(id, ct), ct);
 
     [McpMirrors(typeof(TenantsController), nameof(TenantsController.Create))]
-    [HasPermission(Permissions.TenantsAllWrite)]
+    [HasAnyPermission(Permissions.TenantsAllWrite, Permissions.TenantsAssignedWrite)]
     [McpServerTool(Name = "kreiraj_firmu", ReadOnly = false, Title = "Kreiraj firmu")]
     [Description("Kreira novu firmu (klijenta) u registru. Jurisdikcija je FBiH, RS ili BrckoDistrikt; veličina Micro, Small, Medium ili Large; valuta npr. BAM. Prije poziva pokaži korisniku sve podatke nove firme i traži izričitu potvrdu.")]
     public Task<string> KreirajFirmu(
@@ -49,7 +49,7 @@ public sealed class McpTenantTools(McpToolRunner runner, TenantService tenants)
             () => tenants.CreateAsync(new CreateTenantRequest(sifra, naziv, jib, jurisdikcija, velicina, pdvObveznik, valuta, vip, null), ct), ct);
 
     [McpMirrors(typeof(TenantsController), nameof(TenantsController.Update))]
-    [HasPermission(Permissions.TenantsAllWrite)]
+    [HasAnyPermission(Permissions.TenantsAllWrite, Permissions.TenantsAssignedWrite)]
     [McpServerTool(Name = "izmijeni_firmu", ReadOnly = false, Title = "Izmijeni firmu")]
     [Description("Mijenja podatke postojeće firme u registru. Prije poziva pokaži korisniku stare i nove vrijednosti i traži izričitu potvrdu.")]
     public Task<string> IzmijeniFirmu(

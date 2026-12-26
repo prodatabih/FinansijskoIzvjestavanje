@@ -15,6 +15,7 @@ public static class DbSeeder
     public const string BookkeeperRoleName = "Operativni knjigovođa";
     public const string CfoRoleName = "Direktor / CFO";
     public const string AuditorRoleName = "Eksterni revizor";
+    public const string SelfServiceRoleName = "Samostalni korisnik";
 
     public static async Task SeedAsync(
         AppDbContext db,
@@ -82,6 +83,35 @@ public static class DbSeeder
                 Permissions.ReportsAssignedRead,
                 Permissions.ReportsAssignedExport,
                 Permissions.ControllingAssignedRead
+            ], ct);
+
+        await EnsureRoleAsync(db, roleManager, SelfServiceRoleName,
+            "Samostalni korisnik registrovan putem aplikacije: upravlja isključivo svojim firmama (u okviru dodijeljene kvote, bez brisanja firmi).",
+            [
+                Permissions.TenantsAssignedRead,
+                Permissions.TenantsAssignedWrite,
+                Permissions.PeriodsAssignedRead,
+                Permissions.PeriodsAssignedLock,
+                Permissions.ImportsAssignedRead,
+                Permissions.ImportsAssignedWrite,
+                Permissions.PoliciesAssignedRead,
+                Permissions.PoliciesAssignedWrite,
+                Permissions.PoliciesAssignedApprove,
+                Permissions.SchemasAllRead,
+                Permissions.MappingsAssignedRead,
+                Permissions.MappingsAssignedWrite,
+                Permissions.MappingsAssignedApprove,
+                Permissions.ReportsAssignedRead,
+                Permissions.ReportsAssignedGenerate,
+                Permissions.ReportsAssignedApprove,
+                Permissions.ReportsAssignedExport,
+                Permissions.AnalyticsAssignedQuery,
+                Permissions.AnalyticsAssignedSave,
+                Permissions.ControllingAssignedRead,
+                Permissions.ControllingAssignedWrite,
+                Permissions.BudgetsAssignedWrite,
+                Permissions.BudgetsAssignedApprove,
+                Permissions.McpUse
             ], ct);
 
         if (isDevelopment)

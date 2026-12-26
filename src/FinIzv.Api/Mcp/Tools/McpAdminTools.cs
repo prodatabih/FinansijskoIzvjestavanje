@@ -28,9 +28,10 @@ public sealed class McpAdminTools(McpToolRunner runner, IAdminService admin)
         [Description("Lista naziva dodijeljenih uloga.")] IReadOnlyList<string> uloge,
         [Description("Lista dodijeljenih pristupa firmama.")] IReadOnlyList<AssignTenantAccessInput> pristupiFirmama,
         [Description("Lista pojedinačnih Grant/Revoke izuzetaka permisija.")] IReadOnlyList<UserPermissionOverrideDto> izuzeciPermisija,
+        [Description("Opcioni maksimalan broj firmi koje korisnik može sam otvoriti.")] int? maxBrojFirmi = null,
         CancellationToken ct = default) =>
-        runner.RunAsync("izmijeni_pristup_korisnika", new { korisnikId, punoIme, aktivan, uloge, brojFirmi = pristupiFirmama.Count },
-            () => admin.UpdateUserAccessAsync(korisnikId, new UpdateAdminUserAccessRequest(punoIme, aktivan, uloge, pristupiFirmama, izuzeciPermisija), ct), ct);
+        runner.RunAsync("izmijeni_pristup_korisnika", new { korisnikId, punoIme, aktivan, uloge, brojFirmi = pristupiFirmama.Count, maxBrojFirmi },
+            () => admin.UpdateUserAccessAsync(korisnikId, new UpdateAdminUserAccessRequest(punoIme, aktivan, uloge, pristupiFirmama, izuzeciPermisija, maxBrojFirmi), ct), ct);
 
     [McpMirrors(typeof(AdminController), nameof(AdminController.ListRoles))]
     [HasPermission(Permissions.RolesAllManage)]

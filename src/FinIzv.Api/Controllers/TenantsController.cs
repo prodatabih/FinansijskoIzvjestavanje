@@ -27,7 +27,7 @@ public sealed class TenantsController(TenantService tenants) : ControllerBase
     }
 
     [HttpPost]
-    [HasPermission(Permissions.TenantsAllWrite)]
+    [HasAnyPermission(Permissions.TenantsAllWrite, Permissions.TenantsAssignedWrite)]
     public async Task<ActionResult<TenantDto>> Create([FromBody] CreateTenantRequest request, CancellationToken ct)
     {
         var created = await tenants.CreateAsync(request, ct);
@@ -35,7 +35,7 @@ public sealed class TenantsController(TenantService tenants) : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
-    [HasPermission(Permissions.TenantsAllWrite)]
+    [HasAnyPermission(Permissions.TenantsAllWrite, Permissions.TenantsAssignedWrite)]
     public async Task<ActionResult<TenantDto>> Update(Guid id, [FromBody] UpdateTenantRequest request, CancellationToken ct)
     {
         return Ok(await tenants.UpdateAsync(id, request, ct));

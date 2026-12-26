@@ -377,4 +377,100 @@ public sealed class Phase5ControllingIntegrationTests : IAsyncLifetime
         Assert.NotNull(gl2026Summary);
         Assert.True(gl2026Summary!.GeneratedTrialBalancesCount >= 3); // Jan, Feb + godišnji 2026
     }
+
+    [Fact]
+    public async Task SelfRegistration_TenantQuota_And_ForgotPassword_Work()
+    {
+        using var userClient = _factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+
+        // 1. Samoregistracija sa obaveznim JIB-om i prvom firmom
+        var regResp = await userClient.PostAsJsonAsync("/api/v1/auth/register", new
+        {
+            fullName = "Samostalni Korisnik",
+            email = "selfreg@test.local",
+            password = "User1234!",
+            tenantName = "Moja Prva Firma d.o.o.",
+            taxIdJib = "4201112223334",
+            jurisdiction = "RS",
+            currency = "BAM"
+        });
+        Assert.Equal(HttpStatusCode.Created, regResp.StatusCode);
+
+        // 2. Korisnik vidi samo svoju firmu (ne vidi adminovu CTRL1 firmu)
+        var myTenants = await userClient.GetFromJsonAsync<List<TenantDto>>("/api/v1/tenants", JsonOpts);
+        Assert.NotNull(myTenants);
+        Assert.Single(myTenants!);
+        var myFirm = myTenants[0];
+        Assert.Equal("Moja Prva Firma d.o.o.", myFirm.Name);
+
+        // 3. Može izmijeniti svoju firmu
+        var editResp = await userClient.PutAsJsonAsync($"/api/v1/tenants/{myFirm.Id}", new
+        {
+            name = "Moja Prva Firma Izmijenjena d.o.o.",
+            taxIdJib = myFirm.TaxIdJib,
+            jurisdiction = "RS",
+            sizeCategory = "Small",
+            isVatPayer = true,
+            currency = "BAM",
+            isVip = false,
+            isActive = true,
+            internalNotes = (string?)null
+        });
+        editResp.EnsureSuccessStatusCode();
+
+        // 4. Ne može obrisati svoju firmu (403 Forbidden)
+        var delResp = await userClient.DeleteAsync($"/api/v1/tenants/{myFirm.Id}");
+        Assert.Equal(HttpStatusCode.Forbidden, delResp.StatusCode);
+
+        // 5. Ne može otvoriti 2. firmu jer je MaxTenantsAllowed = 1 (403 Forbidden)
+        var secondRespBlocked = await userClient.PostAsJsonAsync("/api/v1/tenants", new
+        {
+            code = "DRUGA1",
+            name = "Druga Firma d.o.o.",
+            taxIdJib = "4205556667778",
+            jurisdiction = "FBiH",
+            sizeCategory = "Small",
+            isVatPayer = true,
+            currency = "BAM",
+            isVip = false
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, secondRespBlocked.StatusCode);
+
+        // 6. Administrator povećava limit na 2 firme u registru korisnika
+        var allUsers = await _adminClient.GetFromJsonAsync<List<AdminUserDto>>("/api/v1/admin/users", JsonOpts);
+        var selfUser = allUsers!.Single(u => u.Email == "selfreg@test.local");
+        Assert.Equal(1, selfUser.MaxTenantsAllowed);
+
+        var bumpResp = await _adminClient.PutAsJsonAsync($"/api/v1/admin/users/{selfUser.Id}/access", new
+        {
+            fullName = selfUser.FullName,
+            isActive = true,
+            roles = selfUser.Roles,
+            tenantAccesses = selfUser.TenantAccesses.Select(a => new { tenantId = a.TenantId, accessLevel = a.AccessLevel, allowedFiscalYear = a.AllowedFiscalYear }).ToList(),
+            permissionOverrides = selfUser.PermissionOverrides,
+            maxTenantsAllowed = 2
+        });
+        bumpResp.EnsureSuccessStatusCode();
+
+        // 7. Sada korisnik može otvoriti svoju 2. firmu i vidi obje
+        var secondRespOk = await userClient.PostAsJsonAsync("/api/v1/tenants", new
+        {
+            code = "DRUGA1",
+            name = "Druga Firma d.o.o.",
+            taxIdJib = "4205556667778",
+            jurisdiction = "FBiH",
+            sizeCategory = "Small",
+            isVatPayer = true,
+            currency = "BAM",
+            isVip = false
+        });
+        Assert.Equal(HttpStatusCode.Created, secondRespOk.StatusCode);
+
+        var myTenantsAfter = await userClient.GetFromJsonAsync<List<TenantDto>>("/api/v1/tenants", JsonOpts);
+        Assert.Equal(2, myTenantsAfter!.Count);
+
+        // 8. Zaboravljena lozinka uredno odgovara bez rušenja i bez otkrivanja postojanja naloga
+        var forgotResp = await userClient.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "selfreg@test.local" });
+        forgotResp.EnsureSuccessStatusCode();
+    }
 }

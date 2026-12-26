@@ -25,6 +25,7 @@ import { DesignPreviewPage } from './pages/DesignPreviewPage';
 import { ControllingPage } from './pages/ControllingPage';
 import { BudgetAndForecastPage } from './pages/BudgetAndForecastPage';
 import { DimensionsPage } from './pages/DimensionsPage';
+import { HelpPage } from './pages/HelpPage';
 
 export function App() {
   const queryClient = useQueryClient();
@@ -296,6 +297,8 @@ export function App() {
             )
           }
         />
+
+        <Route path="/uputstvo" element={<HelpPage />} />
 
         <Route
           path="/promjena-lozinke"

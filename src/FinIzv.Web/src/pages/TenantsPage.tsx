@@ -74,7 +74,9 @@ const EMPTY_FORM: TenantFormState = {
 
 export function TenantsPage({ user }: { user: CurrentUser }) {
   const queryClient = useQueryClient();
-  const canWrite = hasPermission(user.permissions, P.TenantsAllWrite);
+  const isAllAdmin = hasPermission(user.permissions, P.TenantsAllWrite);
+  const canWrite = isAllAdmin || hasPermission(user.permissions, P.TenantsAssignedWrite);
+  const maxTenantsAllowed = user.maxTenantsAllowed ?? 1;
 
   const [search, setSearch] = useState('');
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -204,12 +206,18 @@ export function TenantsPage({ user }: { user: CurrentUser }) {
       <Card>
         <CardHeader
           title="Klijenti"
-          description="Svaki klijent je izolovan na nivou baze podataka (RLS) i dozvoljenog opsega korisnika."
+          description={
+            isAllAdmin
+              ? 'Svaki klijent je izolovan na nivou baze podataka (RLS) i dozvoljenog opsega korisnika.'
+              : `Možete uređivati podatke svojih firmi (limit za otvaranje novih firmi: ${tenantsQuery.data?.length ?? 0} / ${maxTenantsAllowed}).`
+          }
           actions={
-            canWrite ? (
+            canWrite && (isAllAdmin || (tenantsQuery.data?.length ?? 0) < maxTenantsAllowed) ? (
               <Button variant="primary" onClick={openCreate}>
                 Dodaj firmu
               </Button>
+            ) : !isAllAdmin && canWrite ? (
+              <Badge tone="neutral">Limit firmi: {tenantsQuery.data?.length ?? 0} / {maxTenantsAllowed}</Badge>
             ) : undefined
           }
         />
@@ -255,7 +263,7 @@ export function TenantsPage({ user }: { user: CurrentUser }) {
                 <Button variant="secondary" onClick={() => setSearch('')}>
                   Očisti pretragu
                 </Button>
-              ) : canWrite ? (
+              ) : canWrite && (isAllAdmin || maxTenantsAllowed > 0) ? (
                 <Button variant="primary" onClick={openCreate}>
                   Dodaj prvu firmu
                 </Button>
@@ -300,9 +308,11 @@ export function TenantsPage({ user }: { user: CurrentUser }) {
                         <Button variant="ghost" onClick={() => openEdit(t)}>
                           Uredi
                         </Button>
-                        <Button variant="ghost" onClick={() => setDeleteTarget(t)}>
-                          Obriši
-                        </Button>
+                        {isAllAdmin && (
+                          <Button variant="ghost" onClick={() => setDeleteTarget(t)}>
+                            Obriši
+                          </Button>
+                        )}
                       </div>
                     </Td>
                   )}

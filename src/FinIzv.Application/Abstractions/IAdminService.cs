@@ -22,7 +22,8 @@ public sealed record AdminUserDto(
     DateTimeOffset CreatedAt,
     IReadOnlyList<string> Roles,
     IReadOnlyList<UserPermissionOverrideDto> PermissionOverrides,
-    IReadOnlyList<UserTenantAccessDto> TenantAccesses);
+    IReadOnlyList<UserTenantAccessDto> TenantAccesses,
+    int MaxTenantsAllowed = 1);
 
 public sealed record AssignTenantAccessInput(
     Guid TenantId,
@@ -35,14 +36,16 @@ public sealed record CreateAdminUserRequest(
     string TemporaryPassword,
     IReadOnlyList<string> Roles,
     IReadOnlyList<AssignTenantAccessInput>? TenantAccesses = null,
-    IReadOnlyList<UserPermissionOverrideDto>? PermissionOverrides = null);
+    IReadOnlyList<UserPermissionOverrideDto>? PermissionOverrides = null,
+    int MaxTenantsAllowed = 1);
 
 public sealed record UpdateAdminUserAccessRequest(
     string FullName,
     bool IsActive,
     IReadOnlyList<string> Roles,
     IReadOnlyList<AssignTenantAccessInput> TenantAccesses,
-    IReadOnlyList<UserPermissionOverrideDto> PermissionOverrides);
+    IReadOnlyList<UserPermissionOverrideDto> PermissionOverrides,
+    int? MaxTenantsAllowed = null);
 
 public sealed record AdminRoleDto(
     Guid Id,

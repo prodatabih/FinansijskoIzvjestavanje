@@ -11,6 +11,7 @@ public sealed class AppUser : IdentityUser<Guid>
     public bool IsActive { get; set; } = true;
     public bool MustChangePassword { get; set; }
     public bool IsLinkedToProfile { get; set; } = true;
+    public int MaxTenantsAllowed { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public ICollection<UserPermissionOverride> PermissionOverrides { get; set; } = new List<UserPermissionOverride>();

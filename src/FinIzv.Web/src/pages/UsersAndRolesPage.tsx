@@ -66,6 +66,7 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
   const [newEmail, setNewEmail] = useState('');
   const [newFullName, setNewFullName] = useState('');
   const [newTempPassword, setNewTempPassword] = useState('');
+  const [newMaxTenants, setNewMaxTenants] = useState(1);
   const [newUserRoles, setNewUserRoles] = useState<string[]>([]);
   const [newUserAccesses, setNewUserAccesses] = useState<EditableTenantAccess[]>([]);
   const [userFormError, setUserFormError] = useState<string | null>(null);
@@ -73,6 +74,7 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
   const [editUser, setEditUser] = useState<AdminUserItem | null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editIsActive, setEditIsActive] = useState(true);
+  const [editMaxTenants, setEditMaxTenants] = useState(1);
   const [editRoles, setEditRoles] = useState<string[]>([]);
   const [editAccesses, setEditAccesses] = useState<EditableTenantAccess[]>([]);
   const [editOverrides, setEditOverrides] = useState<UserPermissionOverrideItem[]>([]);
@@ -140,6 +142,7 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
           email: newEmail.trim(),
           fullName: newFullName.trim(),
           temporaryPassword: newTempPassword,
+          maxTenantsAllowed: newMaxTenants,
           roles: newUserRoles,
           tenantAccesses: newUserAccesses
             .filter((a) => a.tenantId)
@@ -167,6 +170,7 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
         body: JSON.stringify({
           fullName: editFullName.trim(),
           isActive: editIsActive,
+          maxTenantsAllowed: editMaxTenants,
           roles: editRoles,
           tenantAccesses: editAccesses
             .filter((a) => a.tenantId)
@@ -238,6 +242,7 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
     setEditUser(target);
     setEditFullName(target.fullName);
     setEditIsActive(target.isActive);
+    setEditMaxTenants(target.maxTenantsAllowed ?? 1);
     setEditRoles([...target.roles]);
     setEditAccesses(
       target.tenantAccesses.map((a) => ({
@@ -364,6 +369,7 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
                     </Td>
                     <Td>
                       <div className="flex flex-wrap gap-1">
+                        <Badge tone="neutral">Limit: {u.maxTenantsAllowed ?? 1}</Badge>
                         {u.tenantAccesses.length > 0 ? (
                           u.tenantAccesses.map((a) => (
                             <Badge key={a.tenantId} tone="neutral">
@@ -511,17 +517,31 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
               <Input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
             </Field>
           </div>
-          <Field
-            label="Inicijalna lozinka"
-            required
-            hint="Najmanje 8 znakova (veliko slovo, malo slovo i broj)."
-          >
-            <Input
-              type="password"
-              value={newTempPassword}
-              onChange={(e) => setNewTempPassword(e.target.value)}
-            />
-          </Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field
+              label="Inicijalna lozinka"
+              required
+              hint="Najmanje 8 znakova (veliko slovo, malo slovo i broj)."
+            >
+              <Input
+                type="password"
+                value={newTempPassword}
+                onChange={(e) => setNewTempPassword(e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Maks. broj firmi koje može otvoriti"
+              hint="Podrazumijevano 1 za samostalne korisnike."
+            >
+              <Input
+                type="number"
+                min={0}
+                max={1000}
+                value={newMaxTenants}
+                onChange={(e) => setNewMaxTenants(Number(e.target.value))}
+              />
+            </Field>
+          </div>
 
           <div>
             <div className="mb-2 text-sm font-semibold text-ink">Uloge</div>
@@ -569,11 +589,20 @@ export function UsersAndRolesPage({ user }: { user: CurrentUser }) {
       >
         <div className="flex flex-col gap-4">
           {userFormError && <Notice tone="bad">{userFormError}</Notice>}
-          <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
             <Field label="Ime i prezime" required>
               <Input value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
             </Field>
-            <div className="pt-2">
+            <Field label="Maks. broj firmi">
+              <Input
+                type="number"
+                min={0}
+                max={1000}
+                value={editMaxTenants}
+                onChange={(e) => setEditMaxTenants(Number(e.target.value))}
+              />
+            </Field>
+            <div className="pb-2">
               <Checkbox
                 label="Korisnički nalog je aktivan"
                 checked={editIsActive}

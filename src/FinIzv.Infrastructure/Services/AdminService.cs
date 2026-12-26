@@ -50,7 +50,8 @@ public sealed class AdminService(
             TenantAccesses: accesses.Where(a => a.UserId == u.Id)
                 .OrderBy(a => a.Tenant.Name)
                 .Select(a => new UserTenantAccessDto(a.TenantId, a.Tenant.Name, a.Tenant.Code, a.AccessLevel, a.AllowedFiscalYear))
-                .ToList()
+                .ToList(),
+            MaxTenantsAllowed: u.MaxTenantsAllowed
         )).ToList();
     }
 
@@ -83,6 +84,7 @@ public sealed class AdminService(
             IsActive = true,
             MustChangePassword = true,
             IsLinkedToProfile = true,
+            MaxTenantsAllowed = Math.Clamp(request.MaxTenantsAllowed, 0, 1000),
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -130,7 +132,7 @@ public sealed class AdminService(
         await db.SaveChangesAsync(ct);
 
         await audit.LogAsync("AppUser", user.Id.ToString(), "Created",
-            changes: new { user.Email, user.FullName, roles = requestedRoles, tenants = request.TenantAccesses?.Count ?? 0 }, ct: ct);
+            changes: new { user.Email, user.FullName, user.MaxTenantsAllowed, roles = requestedRoles, tenants = request.TenantAccesses?.Count ?? 0 }, ct: ct);
 
         return await BuildUserDtoAsync(user.Id, ct);
     }
@@ -151,6 +153,8 @@ public sealed class AdminService(
 
         user.FullName = fullName;
         user.IsActive = request.IsActive;
+        if (request.MaxTenantsAllowed.HasValue)
+            user.MaxTenantsAllowed = Math.Clamp(request.MaxTenantsAllowed.Value, 0, 1000);
         var updateResult = await userManager.UpdateAsync(user);
         if (!updateResult.Succeeded)
             throw DomainException.Validation("USER_UPDATE_FAILED",
@@ -205,6 +209,7 @@ public sealed class AdminService(
             {
                 user.FullName,
                 user.IsActive,
+                user.MaxTenantsAllowed,
                 roles = requestedRoles,
                 overridesCount = request.PermissionOverrides?.Count ?? 0,
                 tenantsCount = request.TenantAccesses?.Count ?? 0

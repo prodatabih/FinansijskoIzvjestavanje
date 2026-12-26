@@ -112,6 +112,11 @@ builder.Services.AddSingleton<IBoardPackExporter, BoardPackExporter>();
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection(AiOptions.SectionName));
 builder.Services.AddScoped<IAiClient, ConfigurableAiClient>();
 
+// Konfigurabilan SMTP mail server (za reset zaboravljene lozinke)
+builder.Services.Configure<FinIzv.Infrastructure.Email.SmtpOptions>(
+    builder.Configuration.GetSection(FinIzv.Infrastructure.Email.SmtpOptions.SectionName));
+builder.Services.AddScoped<IEmailSenderService, FinIzv.Infrastructure.Email.SmtpEmailSenderService>();
+
 // REST kontroleri
 builder.Services.AddControllers()
     .AddJsonOptions(options =>

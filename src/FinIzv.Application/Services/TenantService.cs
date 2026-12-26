@@ -97,6 +97,18 @@ public sealed class TenantService(
     {
         ValidateTenantFields(request.Code, request.Name, request.TaxIdJib, request.Currency);
 
+        var isAllAdmin = currentUser.HasPermission(Permissions.TenantsAllWrite);
+        if (!isAllAdmin)
+        {
+            var userId = currentUser.UserId ?? throw DomainException.Forbidden();
+            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct)
+                ?? throw DomainException.Forbidden();
+            var currentCount = await db.UserTenantAccesses.AsNoTracking().CountAsync(a => a.UserId == userId, ct);
+            if (currentCount >= user.MaxTenantsAllowed)
+                throw DomainException.Forbidden("TENANT_LIMIT_REACHED",
+                    $"Dosegnut je maksimalan broj firmi ({user.MaxTenantsAllowed}) koje možete otvoriti. Obratite se administratoru za povećanje limita.");
+        }
+
         var normalizedCode = request.Code.Trim().ToUpperInvariant();
         var normalizedJib = request.TaxIdJib.Trim();
 
@@ -115,13 +127,25 @@ public sealed class TenantService(
             SizeCategory = request.SizeCategory,
             IsVatPayer = request.IsVatPayer,
             Currency = request.Currency.Trim().ToUpperInvariant(),
-            IsVip = request.IsVip,
+            IsVip = isAllAdmin && request.IsVip,
             IsActive = true,
             InternalNotes = string.IsNullOrWhiteSpace(request.InternalNotes) ? null : request.InternalNotes.Trim(),
             CreatedAt = DateTimeOffset.UtcNow
         };
 
         db.Tenants.Add(tenant);
+
+        if (!isAllAdmin && currentUser.UserId.HasValue)
+        {
+            db.UserTenantAccesses.Add(new UserTenantAccess
+            {
+                UserId = currentUser.UserId.Value,
+                TenantId = tenant.Id,
+                AccessLevel = TenantAccessLevel.Full,
+                AssignedAt = DateTimeOffset.UtcNow
+            });
+        }
+
         await db.SaveChangesAsync(ct);
 
         await audit.LogAsync("Tenant", tenant.Id.ToString(), "Created", tenant.Id,
@@ -144,14 +168,19 @@ public sealed class TenantService(
         if (await db.Tenants.AnyAsync(t => t.Id != id && t.TaxIdJib == normalizedJib, ct))
             throw DomainException.Conflict("TENANT_JIB_EXISTS", "JIB već pripada drugoj firmi.");
 
+        var isAllAdmin = currentUser.HasPermission(Permissions.TenantsAllWrite);
+
         tenant.Name = request.Name.Trim();
         tenant.TaxIdJib = normalizedJib;
         tenant.Jurisdiction = request.Jurisdiction;
         tenant.SizeCategory = request.SizeCategory;
         tenant.IsVatPayer = request.IsVatPayer;
         tenant.Currency = request.Currency.Trim().ToUpperInvariant();
-        tenant.IsVip = request.IsVip;
-        tenant.IsActive = request.IsActive;
+        if (isAllAdmin)
+        {
+            tenant.IsVip = request.IsVip;
+            tenant.IsActive = request.IsActive;
+        }
         tenant.InternalNotes = string.IsNullOrWhiteSpace(request.InternalNotes) ? null : request.InternalNotes.Trim();
 
         await db.SaveChangesAsync(ct);

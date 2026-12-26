@@ -124,6 +124,13 @@ export interface CurrentUser {
   mustChangePassword: boolean;
   isLinkedToProfile: boolean;
   permissions: string[];
+  maxTenantsAllowed?: number;
+}
+
+export interface ForgotPasswordResponse {
+  sent: boolean;
+  smtpConfigured: boolean;
+  message: string;
 }
 
 export type Jurisdiction = 'FBiH' | 'RS' | 'BrckoDistrikt';
@@ -691,6 +698,7 @@ export interface AdminUserItem {
   roles: string[];
   permissionOverrides: UserPermissionOverrideItem[];
   tenantAccesses: UserTenantAccessItem[];
+  maxTenantsAllowed?: number;
 }
 
 export interface AdminRoleItem {
